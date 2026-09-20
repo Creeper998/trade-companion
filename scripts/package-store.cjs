@@ -1,0 +1,21 @@
+const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
+const base=path.resolve(__dirname,'..'),manifest=JSON.parse(fs.readFileSync(path.join(base,'manifest.json'))),out=path.join(path.dirname(base),'贸伴-商店上架材料'),dest=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'trade-store-'));
+fs.mkdirSync(out,{recursive:true});
+for(const file of ['options.html','popup.html','THIRD_PARTY.md'])fs.copyFileSync(path.join(base,file),path.join(dest,file));
+for(const dir of ['src','vendor','icons'])fs.cpSync(path.join(base,dir),path.join(dest,dir),{recursive:true});
+manifest.host_permissions=manifest.host_permissions.filter(x=>x!=='http://127.0.0.1:17321/*');
+fs.writeFileSync(path.join(dest,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+// No development polling or extension reload command in the published bundle.
+let content=fs.readFileSync(path.join(dest,'src/content.js'),'utf8');
+const begin=content.indexOf('  function startDevHotReload(){'),end=content.indexOf('  startDevHotReload();',begin);
+if(begin<0||end<0)throw Error('Development block not found');
+content=content.slice(0,begin)+content.slice(end+'  startDevHotReload();'.length);
+fs.writeFileSync(path.join(dest,'src/content.js'),content);
+let bg=fs.readFileSync(path.join(dest,'src/background.js'),'utf8'),a=bg.indexOf("  if(message?.type==='trade-dev-check')"),b=bg.indexOf("  if(message?.type==='trade-ai-providers')",a);
+if(a<0||b<0)throw Error('Background development block not found');
+fs.writeFileSync(path.join(dest,'src/background.js'),bg.slice(0,a)+bg.slice(b));
+for(const file of [...manifest.content_scripts.flatMap(x=>x.js),manifest.background.service_worker,manifest.options_page,manifest.action.default_popup,...Object.values(manifest.icons)])if(!fs.existsSync(path.join(dest,file)))throw Error(`Missing: ${file}`);
+for(const name of ['content','background'])execFileSync(process.execPath,['--check',path.join(dest,`src/${name}.js`)]);
+const zip=path.join(out,`trade-companion-${manifest.version}-chrome-store.zip`);if(fs.existsSync(zip))fs.unlinkSync(zip);
+execFileSync('zip',['-qr',zip,'.'],{cwd:dest});fs.cpSync(path.join(base,'store'),out,{recursive:true});
+console.log(zip);

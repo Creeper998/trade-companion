@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>贸伴 · 安装与使用</title>
+<style>body{margin:0;background:#f4f6f5;color:#23342e;font:16px/1.8 system-ui,-apple-system,sans-serif}main{max-width:720px;margin:36px auto;padding:28px;background:white;border:1px solid #dde5e1;border-radius:12px}h1{font-size:26px;margin:0}h2{font-size:19px;margin:28px 0 8px}p{margin:8px 0}li{padding:5px 0}code{background:#edf3ef;padding:3px 6px;border-radius:4px}a{color:#087b5d}.note{padding:12px 16px;background:#edf6f1;border-radius:7px}.muted{color:#61736b;font-size:14px}@media(max-width:760px){main{margin:12px;padding:20px}}</style>
+<main><h1>贸伴 · 外贸客户助手</h1><p class="muted">同事安装版 · 0.7.10 · Windows / macOS · Chrome 电脑版</p>
+<p class="note">不需要 Codex、Node.js 或命令行。先把 ZIP 完整解压，再按下面操作。</p>
+<h2>1. 安装扩展</h2><ol>
+<li>将解压后的 <code>trade-companion</code> 文件夹放到固定位置；里面能看到 <code>manifest.json</code>。安装后不要移动或删除这个文件夹。</li>
+<li>在 Chrome 地址栏输入 <code>chrome://extensions</code>，回车。</li>
+<li>打开右上角「开发者模式」，点「加载已解压的扩展程序」，选择上述 <code>trade-companion</code> 文件夹。</li>
+<li>打开并登录自己的 <a href="https://web.whatsapp.com/">WhatsApp 网页版</a>。已经打开的话刷新一次，再打开聊天，点击联系人姓名旁的「回复助手」。</li>
+</ol><p class="muted">当前是手动安装的预览版。公司管理的浏览器若禁止开发者模式，需要管理员处理。安装方式参考 <a href="https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked">Chrome 官方说明</a>。</p>
+<h2>2. 先试免费翻译</h2><p>选择客户语言 → 点击「准备翻译」→ 等待语言包准备完成 →「翻译当前对话」。译文会显示在客户原消息下面。</p><p>输入中文 →「翻译预览」→ 核对后「填入 WhatsApp」→ 自己点发送。再次填入会替换输入框已有草稿，只保留一份。</p><p class="muted">免费翻译不需要 Key，依赖 Chrome 本地翻译及语言包。首次下载可能较慢；短句识别不准时手动选择客户语言。浏览器或语言不支持时会提示，不会自动调用付费 AI。</p>
+<h2>3. 配置自己的 AI</h2><p>回复助手「设置」→「AI 连接」→「添加连接」→ 选择厂商和接入方式 → 填写自己的 Key 与模型 →「验证并启用」。验证成功后即可使用客户分析、三种回复、润色与按需精译。</p><p class="muted">每个人单独配置连接。未开启「记住 Key」时，重启浏览器后需要重新填写；AI 费用从所填 Key 对应账户扣除。网页会员、API 与 Coding 套餐不等同，按设置页支持的方式选择。</p>
+<h2>资料与后续更新</h2><p>安装包不带发送者的 Key、聊天记录或客户库。客户资料与话术各自保存在各自电脑，不会自动团队同步。主动使用 AI 时，相关草稿或对话会发送到选中的服务。</p><p>收到新版本后：先在助手中导出备份，将新包里的文件覆盖到原 <code>trade-companion</code> 文件夹，保持路径不变；在扩展管理页点「重新加载」，再刷新 WhatsApp。不要先卸载扩展，以免丢失本地资料。</p><p class="muted">同事版不连接开发电脑，也不自动获取开发更新。后续可另行通过扩展商店发布自动更新版本；当前只适配 WhatsApp Web。</p>
+</main></html>

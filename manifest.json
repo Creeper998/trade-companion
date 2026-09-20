@@ -1,0 +1,67 @@
+{
+  "manifest_version": 3,
+  "name": "贸伴 · 外贸客户助手",
+  "version": "0.7.11",
+  "description": "WhatsApp 外贸回复、翻译、话术、客户分级、报价和跟进助手。",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.openai.com/*",
+    "https://api.anthropic.com/*",
+    "https://api.minimax.cn/*",
+    "https://api.minimax.io/*",
+    "https://open.bigmodel.cn/*",
+    "https://api.deepseek.com/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://dashscope.aliyuncs.com/*",
+    "https://token-plan.cn-beijing.maas.aliyuncs.com/*",
+    "https://api.moonshot.cn/*",
+    "https://api.siliconflow.cn/*",
+    "https://openrouter.ai/*",
+    "http://127.0.0.1:17321/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "贸伴 · 使用说明",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "vendor/libphonenumber-min.js",
+        "vendor/country-zones.js",
+        "src/core.js",
+        "src/enrichment.js",
+        "src/business.js",
+        "src/whatsapp.js",
+        "src/translation.js",
+        "src/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}
