@@ -18,4 +18,5 @@ test('offline country suggestions use selectable language codes',()=>{
 });
 test('unknown and malformed countries have no default',()=>{
  for(const value of ['ZZ','constructor','',null,undefined,123,['CN']])assert.equal(E.inferCustomerLanguage(value),null);
+ assert.equal(E.infer('+852 9123 4567').defaultLang,null);
 });

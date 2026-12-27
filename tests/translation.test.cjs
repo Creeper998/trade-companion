@@ -19,21 +19,39 @@ test('session choices override live global defaults in both directions until res
  assert.equal((await c.translate('Hola','auto','zh',null,opts)).sourceLanguage,'es');
  assert.equal((await c.translate('你好','zh','customer',null,opts)).targetLanguage,'es');
  assert.equal((await c.translate('Salut','customer','zh',null,{...opts,sessionId:'b'})).sourceLanguage,'fr');
- assert.equal(c.resolveSessionLanguage('b','de'),'de');
- assert.throws(()=>c.setSessionLanguage('a','invalid'),RangeError);
+ assert.equal(c.resolveSessionLanguage('b',' de '),'de');
+ assert.equal(c.resolveSessionLanguage('b','es_MX'),'es');
+ for(const bad of ['   ','invalid','customer','auto-foo',null])assert.equal(c.resolveSessionLanguage('b',bad),'auto');
+ for(const badId of ['','  ',null,123])assert.throws(()=>c.setSessionLanguage(badId,'en'),TypeError);
+ for(const badLang of ['invalid','zhongwen','zh123','auto-foo',['es'],123])assert.throws(()=>c.setSessionLanguage('a',badLang),RangeError);
  assert.equal(await c.detectSessionLanguage('a','Hola'),'es');
- c.setSessionLanguage('a','auto');
+ c.setSessionLanguage('a',' es_MX ');
+ assert.equal(c.resolveSessionLanguage('a'),'es');
+ c.setSessionLanguage('a',null);
  assert.equal(c.resolveSessionLanguage('a','fr'),'fr');
+ c.setSessionLanguage('__proto__','ja');
+ assert.equal(c.resolveSessionLanguage('__proto__'),'ja');
+ c.setSessionLanguage('__proto__','auto');
  assert.equal(c.resolveSessionLanguage('a'),'auto');
+ await assert.rejects(c.translate('你好','zh','customer',null,{sessionId:'a'}),/请选择翻译语言/);
+ assert.equal((await c.translate('Hello','en','zh',null,null)).sourceLanguage,'en');
 });
 test('a manual lock wins even when detection is already in flight',async()=>{
- let finish;
+ let finish,fail;
  const pending=new Promise(resolve=>{finish=resolve;});
- const c=T.createClient({LanguageDetector:{create:async()=>({detect:()=>pending})}});
+ const failing=new Promise((_,reject)=>{fail=reject;});
+ let calls=0;
+ const c=T.createClient({
+   LanguageDetector:{create:async()=>({detect:()=>++calls===1?pending:failing})},
+   Translator:{create:async()=>({translate:async()=>'translated'})}
+ });
  const result=c.detectSessionLanguage('a','Hello');
  c.setSessionLanguage('a','ja');
  finish([{detectedLanguage:'en',confidence:.99}]);
  assert.equal(await result,'ja');
- assert.equal(await c.detectSessionLanguage('b','Hello'),'en');
  assert.equal(c.resolveSessionLanguage('a'),'ja');
+ const inFlightFail=c.translate('Hello','auto','zh',null,{sessionId:'c'});
+ c.setSessionLanguage('c','de');
+ fail(Object.assign(new Error('ambiguous'),{code:'LANGUAGE_AMBIGUOUS'}));
+ assert.equal((await inFlightFail).sourceLanguage,'de');
 });

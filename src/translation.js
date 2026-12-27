@@ -2,7 +2,8 @@
 (function(scope){
   'use strict';
   const languages=[['auto','自动识别'],['en','英语'],['zh','中文'],['ru','俄语'],['uk','乌克兰语'],['pl','波兰语'],['de','德语'],['fr','法语'],['es','西班牙语'],['pt','葡萄牙语'],['ar','阿拉伯语'],['tr','土耳其语'],['it','意大利语'],['nl','荷兰语'],['vi','越南语'],['th','泰语'],['id','印尼语'],['ms','马来语'],['ja','日语'],['ko','韩语'],['hi','印地语'],['bn','孟加拉语'],['cs','捷克语'],['ro','罗马尼亚语'],['bg','保加利亚语']];
-  const normalize=code=>String(code||'').toLowerCase().startsWith('zh')?'zh':String(code||'').toLowerCase().split('-')[0];
+  const knownLanguages=new Set(languages.map(([id])=>id));
+  const normalize=code=>{const s=String(code||'').trim().toLowerCase();return /^zh(?:[-_]|$)/.test(s)?'zh':s.split(/[-_]/)[0];};
   const label=code=>languages.find(([id])=>id===normalize(code))?.[1]||code;
   function createClient(env=scope){
     let detectorPromise=null;const translators=new Map(),cache=new Map();
@@ -10,13 +11,21 @@
     const manual=new Map();
     function setSessionLanguage(id,language){
       if(typeof id!=='string'||!id.trim())throw new TypeError('缺少会话标识');
-      const code=normalize(language);
-      if(language===null||code==='auto')manual.delete(id);
-      else if(languages.some(([key])=>key===code))manual.set(id,code);
+      if(language===null){manual.delete(id);return;}
+      if(typeof language!=='string')throw new RangeError('未知客户语言');
+      const raw=language.trim().toLowerCase();
+      if(raw==='auto'){manual.delete(id);return;}
+      const code=normalize(raw);
+      if(code!=='auto'&&knownLanguages.has(code))manual.set(id,code);
       else throw new RangeError('未知客户语言');
     }
     function resolveSessionLanguage(id,globalLanguage='auto'){
-      return manual.get(id)??(normalize(globalLanguage)||'auto');
+      if(manual.has(id))return manual.get(id);
+      if(typeof globalLanguage!=='string')return 'auto';
+      const raw=globalLanguage.trim().toLowerCase();
+      if(!raw||raw==='auto')return 'auto';
+      const code=normalize(raw);
+      return code!=='auto'&&knownLanguages.has(code)?code:'auto';
     }
     async function detectSessionLanguage(id,text,notify){
       if(manual.has(id))return manual.get(id);
@@ -60,7 +69,8 @@
       if(!best||best.confidence<.5||!best.detectedLanguage||best.detectedLanguage==='und')throw Object.assign(new Error('这段内容太短或语言不明确，请手动选择客户语言。'),{code:'LANGUAGE_AMBIGUOUS'});
       return normalize(best.detectedLanguage);
     }
-    async function translate(text,source,target,notify,{sessionId,globalLanguage}={}){
+    async function translate(text,source,target,notify,options){
+      const {sessionId,globalLanguage}=options||{};
       const original=String(text||'');if(!original.trim())throw new Error('没有可翻译的文字。');
       // 'customer' selects the session language in either direction.
       const resolve=code=>code==='customer'?resolveSessionLanguage(sessionId,globalLanguage):normalize(code);

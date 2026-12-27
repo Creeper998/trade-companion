@@ -11,8 +11,10 @@ const phrases = [
 
 test('foreign chat requires confirmation only for Han text with guard enabled', () => {
   for (const text of ['OK 价格', '繁體', '𠀀']) assert.equal(needsConfirmation(text, foreign), true);
-  for (const text of ['', 'OK 👋，123']) assert.equal(needsConfirmation(text, foreign), false);
+  for (const text of ['', 'OK 👋，123', null, undefined]) assert.equal(needsConfirmation(text, foreign), false);
   assert.equal(needsConfirmation('你好', {...foreign, enabled:false}), false);
+  assert.equal(needsConfirmation('你好', null), false);
+  assert.equal(needsConfirmation('你好', {enabled:true, phone:null, language:'zhx'}), true);
 });
 test('either Chinese phone or conversation language exempts the chat', () => {
   for (const option of [{phone:' +86 13800000000'}, {language:'zh'}, {language:'ZH-Hant'}, {language:'zh_CN'}])
@@ -37,6 +39,11 @@ test('Tab replaces only the active token and preserves suffix and UTF-16 caret',
 test('does not consume Tab for paths, URLs, invalid offsets or missing candidates', () => {
   for (const text of ['a/hi', 'https://hi', '/hi ', '/none', '//hi'])
     assert.equal(insertTab(text, text.length, phrases), null);
+  for (const [text, pos] of [['/hi/there', 3], ['//hi', 1], ['/history', 3], ['/hi\u0301', 3]])
+    assert.equal(insertTab(text, pos, phrases), null);
   for (const pos of [-1, 4, 2.5]) assert.equal(matchShortcut('/hi', pos, phrases), null);
-  assert.equal(insertTab('/hi', 3, phrases, 9), null);
+  for (const idx of [-1, 1.5, '0', 'constructor', 9]) assert.equal(insertTab('/hi', 3, phrases, idx), null);
+  assert.equal(matchShortcut(null, 0, phrases), null);
+  assert.equal(matchShortcut('/hi', 3, null), null);
+  assert.equal(insertTab('/hi', 3, [{title:'hi', target:123}]), null);
 });
