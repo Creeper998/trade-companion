@@ -53,6 +53,10 @@
         "src/business.js",
         "src/whatsapp.js",
         "src/translation.js",
+        "src/fx-data.js",
+        "src/currency.js",
+        "src/composer-guard.js",
+        "src/p0-ui.js",
         "src/content.js"
       ],
       "run_at": "document_idle"
