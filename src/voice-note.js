@@ -18,8 +18,8 @@
   }
 
   // Cache each stage separately so translation retries never re-upload successful audio.
-  const caches = new WeakMap();
-  function run(adapter, input, language, timeoutMs) {
+  const speechCache = new WeakMap(), translationCache = new WeakMap();
+  function run(caches, adapter, input, language, timeoutMs) {
     if (typeof adapter !== 'function') throw new Error('missing adapter');
     if (!caches.has(adapter)) caches.set(adapter, []);
     const entries = caches.get(adapter);
@@ -57,8 +57,8 @@
       return {status:'error', error:'empty-audio'};
     }
     try {
-      transcript = await run(stt, input, sourceLang, timeoutMs);
-      const translation = await run(translate, transcript, targetLang, timeoutMs);
+      transcript = await run(speechCache, stt, input, sourceLang, timeoutMs);
+      const translation = await run(translationCache, translate, transcript, targetLang, timeoutMs);
       return {status:'success', transcript, translation};
     } catch (err) {
       return {status:transcript ? 'partial' : 'error', transcript, error:err.message};

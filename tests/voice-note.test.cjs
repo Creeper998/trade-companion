@@ -70,3 +70,10 @@ test('cards treat adapter data as text and show loading/retry states', () => {
   assert.match(card({status:'loading'}), /正在转译/);
   assert.ok(element(card({status:'error'})).querySelector('button[data-action="retry-voice"]'));
 });
+
+test('shared adapter does not mix speech and translation cache entries', async () => {
+  let count = 0;
+  const adapter = () => ++count === 1 ? 'a' : 'translated';
+  const result = await invoke('a', {stt:adapter, translate:adapter, targetLang:'auto'});
+  assert.equal(result.translation, 'translated');
+});
