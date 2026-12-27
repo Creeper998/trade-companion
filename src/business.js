@@ -13,7 +13,7 @@
     if(quantity&&(!/^\d+(\.\d+)?$/.test(quantity)||Number(quantity)<=0))throw Error('数量需为大于零的数字。');
     if(amount&&(!/^\d+(\.\d{1,2})?$/.test(amount)||!Number.isFinite(Number(amount))))throw Error('金额需为非负数字，最多两位小数。');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(input.date||''))throw Error('请填写报价日期。');
-    return {...old,id:old?.id||g.TradeCore.uuid(),number,date:input.date,note:String(input.note||'').trim(),model:String(input.model||'').trim(),quantity,amount,currency:String(input.currency||'USD').trim(),sourceText:String(input.sourceText||old?.sourceText||'').slice(0,6000)};
+    return {...old,id:old?.id||g.TradeCore.uuid(),number,date:input.date,expiresAt:input.expiresAt??old?.expiresAt??"",note:String(input.note||'').trim(),model:String(input.model||'').trim(),quantity,amount,currency:String(input.currency||'USD').trim(),sourceText:String(input.sourceText||old?.sourceText||'').slice(0,6000)};
   }
   function candidates(texts){
     const seen=new Set(),out=[];

@@ -1,0 +1,107 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+require('../src/core.js');
+
+async function main(){
+  const dir=process.env.EXTENSION_DIR||path.resolve(__dirname,'..');
+  const browser=await chromium.launchPersistentContext('',{
+    channel:'chromium',headless:true,args:['--disable-extensions-except='+dir,'--load-extension='+dir]
+  });
+  try{
+    const url='https://web.whatsapp.com/';
+    await browser.grantPermissions(['clipboard-read','clipboard-write'],{origin:url});
+    const page=await browser.newPage(),errors=[];
+    page.setDefaultTimeout(4500);
+    page.on('pageerror',e=>errors.push(e.message));
+    const client=await browser.newCDPSession(page);
+    let world;
+    client.on('Runtime.executionContextCreated',({context})=>{
+      if(context.origin.startsWith('chrome-extension://'))world=context.id;
+    });
+    await client.send('Runtime.enable');
+    async function isolated(expression){
+      assert.ok(world,'missing extension isolated world');
+      const r=await client.send('Runtime.evaluate',{expression,contextId:world,returnByValue:true,awaitPromise:true});
+      assert.ok(!r.exceptionDetails,r.exceptionDetails?.exception?.description);
+      return r.result.value;
+    }
+    await page.route('**/*',route=>route.request().url()===url?route.fulfill({
+      contentType:'text/html',body:`<!doctype html><main id="main"><header><div><span data-testid="conversation-info-header-chat-title">+60123456789</span></div></header>
+      <div class="message-in" data-id="false_01"><span data-testid="msg-text">Hola mundo</span></div>
+      <div class="message-in" data-id="false_02"><audio></audio></div>
+      <footer><div contenteditable="true" role="textbox" data-testid="conversation-compose-box-input"></div></footer></main>`
+    }):route.abort());
+    const worker=browser.serviceWorkers()[0]||await browser.waitForEvent('serviceworker',{timeout:5000});
+    const db=TradeCore.empty(),c=TradeCore.makeCustomer({name:'E2E',timezone:'Asia/Shanghai'});
+    c.quotes=[{id:'q',number:'Q-1',date:'2020-01-01',expiresAt:'2020-01-02',note:''}];
+    db.customers[c.id]=c;
+    db.bindings[TradeCore.bindingKey(db.account,'whatsapp','phone:+60123456789')]=c.id;
+    await worker.evaluate(db=>chrome.storage.local.set({'trade-companion-v1':db}),db);
+    await page.goto(url);
+    const loc=s=>page.locator(s),click=s=>loc(s).click();
+    await click('[data-view="assistant"]');
+    await loc('[data-p0-fx-amount]').waitFor();
+    console.log('PASS MV3 extension + P0 FX');
+    await isolated(`globalThis.calls=[];globalThis.Translator={create:async()=>({translate:async text=>text==='Hola mundo'?'你好世界':text==='mensaje'?'语音消息':text})};
+      const send=chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage=m=>{if(m.type!=='trade-ai-call')return send(m);calls.push(m.payload.text);return Promise.resolve({ok:true,data:{text:'备用译文'}})};
+      globalThis.SpeechRecognition=class {
+        set processLocally(v){this.local=v}
+        start(track){if(!this.local||track.kind!=='audio')throw Error('track required');this.track=track}
+        stop(){if(this.track.readyState!=='live')throw Error('track closed');this.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:'mensaje'}}]});this.onend()} abort(){}
+      };void 0`);
+    await click('.translation-language [data-select-trigger]');
+    await click('.translation-language [data-select-value="es"]');
+    await click('[data-action="translate-visible"]');
+    const line=loc('[data-trade-translation]').first();
+    await line.getByText('查看原文').click();
+    assert.match(await line.innerText(),/Hola mundo/);
+    await line.getByText('复制译文').click();
+    await line.getByText('已复制').waitFor();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'你好世界');
+    await line.getByText('查看译文').click();
+    console.log('PASS bubble toggle + real clipboard');
+    await click('[data-trade-voice] button');
+    assert.match(await loc('[data-trade-voice]').innerText(),/加载语音/);
+    await page.evaluate(()=>{
+      const wav=new ArrayBuffer(16044),v=new DataView(wav);
+      for(const [i,s] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])for(let j=0;j<s.length;j++)v.setUint8(i+j,s.charCodeAt(j));
+      for(const [i,n] of [[4,16036],[16,16],[24,8000],[28,16000],[40,16000]])v.setUint32(i,n,true);
+      for(const [i,n] of [[20,1],[22,1],[32,2],[34,16]])v.setUint16(i,n,true);
+      document.querySelector('audio').src=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));
+    });
+    await click('[data-trade-voice] button');
+    await loc('.voice-transcript').getByText('译文：语音消息').waitFor();
+    console.log('PASS voice retry + blob audio track + simulated STT');
+    await page.evaluate(()=>document.querySelector('#main').insertAdjacentHTML('beforeend','<div class="message-in" data-id="false_03"><span data-testid="msg-text">sin traducir</span></div>'));
+    await click('[data-action="translate-visible"]');
+    await loc('[data-translation-status]').filter({hasText:'返回原文'}).waitFor();
+    assert.deepEqual(await isolated('calls'),[]);
+    await loc('[data-action="fallback"]').evaluate(button=>button.click());
+    assert.equal(await loc('[data-action="fallback"]').getAttribute('aria-pressed'),'false');
+    await click('[data-action="fallback"]');
+    await click('[data-action="translate-visible"]');
+    await page.getByText('备用译文',{exact:true}).waitFor();
+    assert.deepEqual(await isolated('calls'),['sin traducir']);
+    console.log('PASS opt-in fallback');
+    await click('[data-view="quotes"]');
+    await loc('.quote-expiry-badge--red').waitFor();
+    await click('[data-action="quote"]');
+    await loc('input[name="number"]').fill('Q-2');
+    await loc('input[name="expiresAt"]').fill('2099-01-01');
+    await click('[data-form="quote"] [type="submit"]');
+    await click('[data-view="quotes"]');
+    await loc('.quote-expiry-badge--green').waitFor();
+    const saved=await worker.evaluate(async()=> (await chrome.storage.local.get('trade-companion-v1'))['trade-companion-v1']);
+    assert.equal(saved.customers[c.id].quotes.find(q=>q.number==='Q-2').expiresAt,'2099-01-01');
+    console.log('PASS quote expiry + save');
+    await page.evaluate(()=>document.querySelector('header span').textContent='+442012345678');
+    await page.waitForFunction(()=>!document.querySelector('[data-trade-translation]'));
+    await click('[data-view="assistant"]');
+    assert.equal(await loc('[data-action="fallback"]').getAttribute('aria-pressed'),'false');
+    assert.deepEqual(errors,[]);
+    console.log('PASS chat isolation');
+  }finally{await browser.close();}
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

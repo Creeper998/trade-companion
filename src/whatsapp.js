@@ -58,7 +58,13 @@
       const zh=byId.get(m.id);if(m.role!=='customer'||!zh||!m.element)continue;
       let line=m.element.querySelector(':scope [data-trade-translation]');
       if(!line){line=document.createElement('div');line.dataset.tradeTranslation='1';line.style.cssText='display:flex;align-items:flex-start;gap:6px;margin:6px 5px 2px;padding-top:6px;border-top:1px dashed color-mix(in srgb,#16a085 40%,transparent);color:#1a8f78;font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere';const badge=document.createElement('span');badge.textContent='译';badge.style.cssText='flex:none;margin-top:1px;padding:0 4px;border-radius:3px;background:#16866f;color:#fff;font-size:10px;font-weight:700;line-height:16px';const text=document.createElement('span');text.dataset.tradeTranslationText='1';line.append(badge,text);m.element.append(line);}
-      const text=line.querySelector('[data-trade-translation-text]');if(text&&text.textContent!==zh)text.textContent=zh;
+      const text=line.querySelector('[data-trade-translation-text]');const dual=g.TradeCompanionDualTranslate;
+      if(text&&dual){
+        if(text.translation!==zh||text.original!==m.text){
+          text.translation=zh;text.original=m.text;
+          dual.renderBubbleControls(text,dual.createBubbleActionState(m.text,zh));
+        }
+      }else if(text&&text.textContent!==zh)text.textContent=zh;
       if(options.onRefine&&!line.querySelector('[data-trade-refine]')){const button=document.createElement('button');button.type='button';button.dataset.tradeRefine='1';button.textContent='AI 精译';button.title='仅精译这条消息，使用当前 AI 连接的额度';button.style.cssText='flex:none;border:0;background:transparent;color:inherit;font:inherit;font-size:10px;padding:1px 3px;cursor:pointer';button.addEventListener('click',async event=>{event.stopPropagation();button.disabled=true;button.textContent='精译中…';try{await options.onRefine(m);}finally{button.disabled=false;button.textContent='AI 精译';}});line.append(button);}
     }
   }

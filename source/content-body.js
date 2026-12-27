@@ -2,6 +2,8 @@
   'use strict';
   if (document.getElementById('trade-companion-root')) return;
   const E = globalThis.TradeEnrichment, B=globalThis.TradeBusiness, P0=globalThis.TradeP0UI;
+  const dual=globalThis.TradeCompanionDualTranslate,voice=globalThis.TradeCompanionVoiceNote,expiry=globalThis.TradeCompanionQuoteExpiry;
+  let allowFallback=false;
   let quoteId=null,quoteDraft=null,scanResults=[],browsingId=null,phraseEditId=null,phraseCategory='',showAllCategories=false;
   let filters={query:'',stage:'',tag:'',onlyDue:false};
   const C = globalThis.TradeCore, adapter = globalThis.TradeAdapters.whatsapp;
@@ -140,11 +142,11 @@
       <div class="actions"><button class="primary" type="submit">保存${!editId&&ctx?'并关联':''}</button>${b('back','取消','secondary')}</div></form>`;
   }
   function stageForm(){return `<div class="title">客户阶段</div><form data-form="stage" data-epoch="${epoch}" data-id="${e(currentId())}">${dropdown('stage','阶段',current()?.stage||C.stages[0],C.stages)}<div class="actions"><button class="primary" type="submit">保存阶段</button>${b('back','取消','secondary')}</div></form>`;}
-  function quoteRows(){const c=current();return c?.quotes.length?c.quotes.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(q=>`<button class="quote-entry" data-quote-id="${e(q.id)}"><span><strong>${e(q.number)}</strong><span class="muted">${e(q.model||q.note||'查看明细')}</span></span><span class="quote-date">${e(q.date)} ›</span></button>`).join(''):'<div class="muted">暂无报价</div>';}
+  function quoteRows(){const c=current();return c?.quotes.length?expiry.sortQuotesByUrgency(c.quotes.slice().sort((a,b)=>b.date.localeCompare(a.date)),today()).map(q=>`<button class="quote-entry" data-quote-id="${e(q.id)}"><span><strong>${e(q.number)}</strong><span class="muted">${e(q.model||q.note||'查看明细')}</span></span><span class="quote-date">${q.expiresAt||q.validDays?expiry.renderQuoteExpiryBadge(q,today()):''} ${e(q.date)} ›</span></button>`).join(''):'<div class="muted">暂无报价</div>';}
   function quotes(){if(!current())return card();return `<div class="section-head"><strong>报价记录 · ${current().quotes.length}</strong>${b('quote','添加报价')}</div>${!browsingId?b('scan','从当前聊天识别','secondary'):''}${quoteRows()}`;}
   function quoteDetail(){const q=current()?.quotes.find(q=>q.id===quoteId);if(!q)return quotes();return `<div class="section-head"><strong>${e(q.number)}</strong>${b('quote-edit','编辑')}</div><dl class="details"><dt>日期</dt><dd>${e(q.date)}</dd><dt>型号</dt><dd>${e(q.model||'未填写')}</dd><dt>数量</dt><dd>${e(q.quantity||'未填写')}</dd><dt>报价金额</dt><dd>${q.amount?e(q.currency+' '+q.amount):'未填写'}</dd></dl>${q.note?`<div class="notes">${e(q.note)}</div>`:''}${q.sourceText?`<details><summary>识别来源</summary><div class="notes">${e(q.sourceText)}</div></details>`:''}<div class="actions">${b('quotes','返回报价列表','secondary')}<button class="link" data-delete-quote="${e(q.id)}">删除记录</button></div>`;}
   function scan(){return `<div class="title">从当前聊天识别报价</div><p class="muted">仅检查已加载的文字消息。识别结果需确认后保存，附件内容尚不解析。</p>${scanResults.length?scanResults.map((q,i)=>`<div class="section"><div class="notes">${e(q.sourceText)}</div><button class="secondary" data-candidate="${i}">核对并保存</button></div>`).join(''):'<div class="empty">没有找到报价单号或带币种的金额。</div>'}<div class="actions">${b('quotes','返回','secondary')}</div>`;}
-  function quoteForm(){const q=quoteDraft||{};return `<div class="title">${quoteId?'编辑报价':'添加报价记录'}</div><form data-form="quote" data-epoch="${epoch}" data-id="${e(currentId())}">${input('number','报价单号 *',q.number,'text','required maxlength="100"')}${input('date','报价日期 *',q.date||today(),'date','required')}${input('model','产品型号',q.model,'text','maxlength="300" placeholder="例如 6ES7 352-1AH02-0AE0"')}<div class="grid">${input('quantity','数量',q.quantity,'number','min="0.001" step="any"')}${input('amount','报价总金额',q.amount,'number','min="0" step="0.01"')}</div>${dropdown('currency','币种',q.currency||'USD',['USD','EUR','GBP','CNY','RMB','KES','RUB','AED'])}${input('note','备注（交期、付款等）',q.note,'text','maxlength="1000"')}${q.sourceText?'<div class="notice">信息来自聊天文字，请核对型号、数量和总金额。</div>':''}<div class="actions"><button class="primary" type="submit">保存记录</button>${b('quotes','取消','secondary')}</div></form>`;}
+  function quoteForm(){const q=quoteDraft||{};return `<div class="title">${quoteId?'编辑报价':'添加报价记录'}</div><form data-form="quote" data-epoch="${epoch}" data-id="${e(currentId())}">${input('number','报价单号 *',q.number,'text','required maxlength="100"')}${input('date','报价日期 *',q.date||today(),'date','required')}${input('expiresAt','有效期至（可选）',q.expiresAt,'date')}${input('model','产品型号',q.model,'text','maxlength="300" placeholder="例如 6ES7 352-1AH02-0AE0"')}<div class="grid">${input('quantity','数量',q.quantity,'number','min="0.001" step="any"')}${input('amount','报价总金额',q.amount,'number','min="0" step="0.01"')}</div>${dropdown('currency','币种',q.currency||'USD',['USD','EUR','GBP','CNY','RMB','KES','RUB','AED'])}${input('note','备注（交期、付款等）',q.note,'text','maxlength="1000"')}${q.sourceText?'<div class="notice">信息来自聊天文字，请核对型号、数量和总金额。</div>':''}<div class="actions"><button class="primary" type="submit">保存记录</button>${b('quotes','取消','secondary')}</div></form>`;}
 
   const categories=['开场破冰','需求筛选','建立信任','报价促单','跟进催单','常见问答'];
   const starters=[{title:'询问需求',category:'开场破冰',zh:'你好，很高兴认识你。请问你目前在找哪类产品？'},{title:'报价前确认',category:'需求筛选',zh:'为了准确报价，请发我型号、数量和收货国家或邮编。'},{title:'说明报价方式',category:'报价促单',zh:'我可以把产品价、运费和预计交期分别列清楚，方便你比较。'}];
@@ -166,7 +168,8 @@
       ${c?`<div class="score-line"><strong>${e(c.grade||'未分级')} · ${e(c.inquiryStatus||c.stage)}</strong>${c.gradeScore?`<span>${e(c.gradeScore)}分</span>`:''}<span class="spacer"></span><div class="grade-set">${['A','B','C'].map(v=>`<button class="${c.grade===v?'selected':''}" data-grade="${v}" title="手动锁定为 ${v} 级">${v}</button>`).join('')}</div></div>${c.gradeReason?`<div class="tiny">${e(c.gradeReason)}</div>`:''}`:'<div class="notice">未关联客户。仍可翻译和生成回复，关联后才会保存分级。</div>'}
       <div class="chips">${visibleCategories.map(x=>`<button class="chip ${phraseCategory===x?'active':''}" data-category="${e(x)}">${e(x)}</button>`).join('')}${b('more-categories',showAllCategories?'收起':'更多','chip')}${b('phrases','话术库','chip')}</div>
       <div class="quick-phrases">${phraseRows.map((p,i)=>`<button data-quick="${p.id?e(p.id):'starter-'+i}">${e(p.title)}</button>`).join('')}</div>
-      <section class="translation-control"><div><strong>本地翻译 · 免费</strong><div class="tiny">日常翻译不使用 AI Key，复杂内容可主动精译</div></div><span class="spacer"></span><button class="secondary compact" data-action="translate-visible">翻译当前对话</button><button class="auto-toggle ${assistantState.autoTranslate?'on':''}" data-action="auto-translate-toggle">${assistantState.autoTranslate?'自动翻译 已开':'自动翻译'}</button></section>
+      <button class="secondary compact" data-action="fallback" aria-pressed="${allowFallback}">本会话手动翻译失败时使用 AI：${allowFallback?'开':'关'}</button>
+      <section class="translation-control"><div><strong>本地优先 · 自动翻译仅本地</strong><div class="tiny">启用兜底后，手动翻译失败的文字将发送至当前 AI 服务</div></div><span class="spacer"></span><button class="secondary compact" data-action="translate-visible">翻译当前对话</button><button class="auto-toggle ${assistantState.autoTranslate?'on':''}" data-action="auto-translate-toggle">${assistantState.autoTranslate?'自动翻译 已开':'自动翻译'}</button></section>
       <div class="translation-language">${dropdown('customerLanguage','客户语言',customerLanguage(),T.languages)}${b('prepare-translation','准备翻译','secondary')}${b('ai-translate-latest','AI 精译最近一条')}</div><div class="tiny" data-translation-status role="status">${e(translationNotice||`已读取 ${customerCount} 条客户消息。首次使用需下载语言包；可手动更正语言。`)}</div>
       ${r?`${businessInsights(r)}<section class="assistant-section"><div class="section-head"><strong>应对建议 · 3 条</strong></div>${r.replies.map((x,i)=>`<button class="reply-card" data-reply="${i}"><span class="reply-label">${e(x.label)}</span><strong>${e(x.zh)}</strong><em>使用草稿</em></button>`).join('')}</section>`:`<button class="primary full hero" data-action="analyze">${assistantState.loading?'正在分析客户需求…':'AI 分析客户 · 给出应对建议'}</button>`}
       <section class="composer"><div class="section-head"><strong>回复客户</strong><span class="tiny" data-target-language>目标：${e(T.label(customerLanguage()))}</span></div><textarea data-draft-zh placeholder="输入中文，或点击语音输入…">${e(assistantState.draftZh)}</textarea><div data-composer-tools>${composerTools()}</div></section><div data-p0-fx-slot></div>`;
@@ -250,12 +253,15 @@
     const anchorChanged=next?.anchor!==ctx?.anchor;
     const presenceChanged=next?.presence?.detail!==ctx?.presence?.detail;
     const identityChanged=next?.identity!==ctx?.identity;
-    if(changed){epoch++;translationNotice='';draftChanged();polishState.loading=false;polishState.source='draft';browsingId=null;detectionEpoch=null;manualId=null;view='assistant';editId=null;saveError='';assistantState={loading:false,result:null,draftZh:'',draftTarget:'',filled:false,error:'',autoTranslate:!!translationStore.autoTranslate};}
+    if(changed){
+      allowFallback=false;
+      document.querySelectorAll('#main [data-trade-voice],#main [data-trade-translation]').forEach(node=>node.remove());
+      epoch++;translationNotice='';draftChanged();polishState.loading=false;polishState.source='draft';browsingId=null;detectionEpoch=null;manualId=null;view='assistant';editId=null;saveError='';assistantState={loading:false,result:null,draftZh:'',draftTarget:'',filled:false,error:'',autoTranslate:!!translationStore.autoTranslate};}
     ctx=next;
     if(detectionEpoch===epoch&&ctx?.identity){detectionEpoch=null;opened=true;view=current()?'card':'list';force=true;}
     syncP0();
     if(changed||force||(identityChanged&&!['editor','quote','follow','note','stage'].includes(view)))render();else if(anchorChanged||presenceChanged)updateInline();
-    updateRows();applyCachedTranslations();if(assistantState.autoTranslate)scheduleAutoTranslate();
+    updateRows();applyCachedTranslations();if(ctx&&voice)mountVoice();if(assistantState.autoTranslate)scheduleAutoTranslate();
   }
   async function bind(id){
     const started=epoch;
@@ -335,7 +341,8 @@
       translationStatus('正在准备本地翻译，首次下载可能需要一点时间…');const result=await translator.prepare(language,translationStatus);if(started===epoch)translationStatus(`${T.label(result.language)} ⇄ 中文已准备好。其他语言可切换后准备，翻译不使用 AI 额度。`);
     }
     if(a==='ai-translate-latest'){const message=adapter.messages().filter(m=>m.role==='customer').at(-1);if(!message)throw new Error('还没有客户文字消息。');await refineMessage(message);}
-    if(a==='translate-visible'){await translateCustomerMessages(30);}
+    if(a==='fallback'){allowFallback=!allowFallback;render();return;}
+    if(a==='translate-visible'){await translateCustomerMessages(30,true);}
     if(a==='save-insights'){
       const r=assistantState.result,c=chatCustomer();if(!r||!c||r.saved)return;
       const lines=[`[${today()} 对话整理]`,r.summary,...(r.facts||[]).map(f=>`${f.field}：${f.value}（原文：${f.evidence}）`),r.missing?.length?'待确认：'+r.missing.join('；'):'',r.grade?.nextAction?'建议跟进：'+r.grade.nextAction:''].filter(Boolean).join('\n');
@@ -372,18 +379,79 @@
     recognition.onresult=event=>{if(voiceEpoch!==epoch)return;draftChanged();const text=event.results[0][0].transcript;const box=root.querySelector('[data-draft-zh]');assistantState.draftZh=[box?.value||assistantState.draftZh,text].filter(Boolean).join('。');assistantState.draftTarget='';assistantState.filled=false;if(box)box.value=assistantState.draftZh;updateComposerTools();};
     recognition.onerror=event=>flash('语音输入失败：'+(event.error||'未知错误'));recognition.start();
   }
+  // Only play a copy of an already loaded local voice note. Never request microphone access.
+  async function localSpeech(src,{language,signal}){
+    const Speech=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
+    if(!Speech||!('processLocally' in Speech.prototype)||!src.startsWith('blob:'))throw Error('local speech unavailable');
+    const audio=new Audio(src),recognition=new Speech();
+    recognition.processLocally=true;
+    recognition.lang=language;
+    recognition.continuous=true;
+    const context=new AudioContext(),output=context.createMediaStreamDestination();
+    context.createMediaElementSource(audio).connect(output);
+    const track=output.stream.getAudioTracks()[0];
+    try{
+      await context.resume();
+      if(!track||signal.aborted)throw Error('missing track');
+      return await new Promise((resolve,reject)=>{
+        let text='';
+        recognition.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)text+=e.results[i][0].transcript+' ';};
+        recognition.onerror=reject;
+        recognition.onend=()=>resolve(text);
+        audio.onended=()=>recognition.stop();
+        signal.addEventListener('abort',()=>recognition.abort(),{once:true});
+        recognition.start(track);
+        audio.play().catch(reject);
+      });
+     }finally{
+      audio.pause();track?.stop();recognition.abort();await context.close();
+    }
+  }
+  function mountVoice(){
+    for(const bubble of document.querySelectorAll('#main .message-in,#main [data-testid="msg-container"]')){
+      if(bubble.closest('.message-out')||bubble.parentElement.closest('.message-in,[data-testid="msg-container"]')||bubble.querySelector('[data-trade-voice]')||!voice.isVoiceBubble(bubble))continue;
+      const box=document.createElement('div');
+      box.dataset.tradeVoice='1';
+      box.innerHTML='<button type="button">本地转译语音</button>';
+      bubble.append(box);
+      box.onclick=async event=>{
+        if(!event.target.closest('button')||!event.isTrusted)return;
+        event.stopPropagation();
+        const started=epoch,ref=voice.extractVoiceAudioRef(bubble),lang=customerLanguage();
+        const retry=msg=>{box.innerHTML='<button type="button">重试</button>';box.prepend(msg+' ');};
+        if(!ref?.src)return retry('请先加载语音');
+        if(lang==='auto')return retry('请先在回复助手选择客户语言');
+        box.innerHTML=voice.renderVoiceTranscriptCard({status:'loading'});
+        const result=await voice.transcribeAndTranslateVoice(ref,{
+          sourceLang:lang,timeoutMs:Math.min(180000,15000+1000*(ref.duration||45)),
+          stt:localSpeech,translate:text=>translator.translate(text,lang,'zh')
+        });
+        if(started!==epoch||!box.isConnected||adapter.context()?.fingerprint!==ctx?.fingerprint)return;
+        if(ref.src!==voice.extractVoiceAudioRef(bubble)?.src)return retry('语音已变化');
+        if(result.status==='error')return retry('请检查本地语音识别支持和语言包');
+        box.innerHTML=voice.renderVoiceTranscriptCard(result);
+      };
+    }
+  }
   function scheduleAutoTranslate(){clearTimeout(autoTimer);autoTimer=setTimeout(autoTranslateNew,500);}
   function needsTranslation(text){const value=String(text||'').replace(/\s/g,''),han=(value.match(/[\u3400-\u9fff]/g)||[]).length;return !!value&&han/Math.max(value.length,1)<.45;}
-  async function translateCustomerMessages(limit=6){
+  async function translateCustomerMessages(limit=6,manual=false){
     if(!ctx||translationBusy)return 0;
     const known=new Set(cachedTranslations().map(x=>x.id)),fresh=adapter.messages().filter(m=>m.role==='customer'&&!known.has(m.id)&&needsTranslation(m.text)).slice(-limit);
     if(!fresh.length){applyCachedTranslations();translationStatus('当前可见的外语消息已翻译。');return 0;}
-    const started=epoch,language=customerLanguage();let count=0,skipped=0;translationBusy=true;
+    const started=epoch,language=customerLanguage();let count=0,skipped=0,backups=0;translationBusy=true;
     try{for(const message of fresh){
       if(started!==epoch)break;translationStatus(`本地翻译 ${count+1} / ${fresh.length}…`);
-      let result;try{result=await translator.translate(message.text,language,'zh',translationStatus);}catch(error){if(error.code==='LANGUAGE_AMBIGUOUS'){skipped++;continue;}throw error;}if(started!==epoch)break;
+      let result;try{result=await dual.translateWithFallback(message.text,{
+        source:language,primary:(text,from,to)=>translator.translate(text,from,to,translationStatus),
+        fallbackEnabled:manual&&allowFallback,
+        fallback:text=>{
+          if(started!==epoch||!allowFallback||adapter.context()?.fingerprint!==ctx?.fingerprint)throw Error('会话已改变');
+          return aiCall('translate',{text,targetLanguage:'zh'});
+        }
+      });if(result.provider==='fallback')backups++;}catch(error){if(error.code==='LANGUAGE_AMBIGUOUS'){skipped++;continue;}throw error;}if(started!==epoch)break;
       await rememberTranslations([{id:message.id,zh:result.text}]);count++;
-    }if(started===epoch)translationStatus(`已翻译 ${count} 条客户消息 · 未使用 AI 额度${skipped?`；${skipped} 条短句语言不明，选择客户语言后可重试。`:''}`);return count;
+    }if(started===epoch)translationStatus(`已翻译 ${count} 条客户消息 · ${backups?'AI 兜底 '+backups+' 条':'未使用 AI 额度'}${skipped?`；${skipped} 条短句语言不明，选择客户语言后可重试。`:''}`);return count;
     }catch(error){if(started===epoch)translationStatus(`已完成 ${count} 条。${error.message}`);throw error;}finally{translationBusy=false;}
   }
   async function autoTranslateNew(){
@@ -413,6 +481,7 @@
       }
       if(el.dataset.polishStyle){polishState.style=el.dataset.polishStyle;polishState.preview=null;polishState.error='';updateComposerTools();}
       if(el.dataset.polishSource){polishState.source=el.dataset.polishSource;polishState.preview=null;polishState.error='';updateComposerTools();}
+      if(!event.isTrusted&&['fallback','translate-visible'].includes(el.dataset.action))return;
       if(el.dataset.action)await action(el.dataset.action);
       if(el.dataset.customer)await bind(el.dataset.customer);
       if(el.dataset.openCustomer){browsingId=el.dataset.openCustomer;transition();}
