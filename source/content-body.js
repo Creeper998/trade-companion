@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   if (document.getElementById('trade-companion-root')) return;
-  const E = globalThis.TradeEnrichment, B=globalThis.TradeBusiness;
+  const E = globalThis.TradeEnrichment, B=globalThis.TradeBusiness, P0=globalThis.TradeP0UI;
   let quoteId=null,quoteDraft=null,scanResults=[],browsingId=null,phraseEditId=null,phraseCategory='',showAllCategories=false;
   let filters={query:'',stage:'',tag:'',onlyDue:false};
   const C = globalThis.TradeCore, adapter = globalThis.TradeAdapters.whatsapp;
@@ -20,6 +20,31 @@
   const root = host.attachShadow({mode:'open'});
   const sheet = document.createElement('style'); sheet.textContent = STYLES; root.append(sheet);
   const ui = document.createElement('div'); root.append(ui);
+  const p0 = P0?.createController({
+    getPhrases: () => db?.phrases || [],
+    onInsertFx: text => {
+      draftChanged();
+      assistantState.draftZh = [assistantState.draftZh, text].filter(Boolean).join(' ');
+      assistantState.draftTarget = '';
+      if (view === 'assistant') {
+        const box = root.querySelector('[data-draft-zh]');
+        if (box) box.value = assistantState.draftZh;
+        updateComposerTools();
+      }
+    }
+  }) || null;
+  function syncP0() {
+    if (!p0 || !db) return;
+    const c = chatCustomer(), inf = E?.infer(c?.phone) || inference();
+    const phone = c?.phone || (ctx?.identity?.startsWith('phone:') ? ctx.identity.slice(6) : '') || C.phone(ctx?.title) || '';
+    const lang = customerLanguage();
+    p0.syncContext({
+      chatKey: ctx ? `${db.account}|${ctx.platform}|${ctx.fingerprint}|${epoch}` : '',
+      countryCode: inf?.countryCode || '',
+      phone,
+      language: lang !== 'auto' ? lang : (inf?.defaultLang || '')
+    });
+  }
   const escape = s => String(s ?? '').replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   const e = escape;
   const chatCustomer=()=>db.customers[manualId || C.bindingFor(db,ctx)]||null;
@@ -76,6 +101,7 @@
       <section class="section"><div class="section-head"><span class="label">下次跟进</span>${b('follow',c.nextAction?'编辑':'添加')}</div><div class="follow">${e(c.nextAction || '未安排')}${c.followDate?`<span class="date ${c.followDate<today()?'overdue':''}">${c.followDate<today()?'已逾期 · ':''}${e(c.followDate)}</span>`:''}</div>${c.nextAction?b('done','标记完成'):''}</section>
       <section class="section"><div class="section-head"><span class="label">备注</span>${b('note',c.notes?'编辑':'添加')}</div><div class="notes ${c.notes?'':'muted'}">${e(c.notes || '暂无备注')}</div></section>
       <section class="section"><div class="section-head"><span class="label">报价记录 · ${c.quotes.length}</span>${b('quotes','查看 / 添加')}</div>${quoteRows()}</section>
+      <div data-p0-fx-slot></div>
       ${browsingId?`<div class="actions">${b('dashboard','返回客户列表','secondary')}${b('current-chat','当前聊天')}</div>`:`${identityNotice()}<div class="actions">${b('list','更换客户','secondary')}${b('unlink','解除关联')}</div>`}`;
   }
   function identityNotice(){if(browsingId)return ''; if(ctx?.identity&&manualId&&!C.bindingFor(db,ctx))return `<div class="notice">已识别号码。${b('save-binding','保存关联','secondary')}</div>`;return ctx&&!ctx.identity?`<div class="notice">${b('detect','读取联系人号码','secondary')}<div style="margin-top:6px">从联系人信息读取，避免按姓名关联错客户。</div></div>`:'';}
@@ -143,7 +169,7 @@
       <section class="translation-control"><div><strong>本地翻译 · 免费</strong><div class="tiny">日常翻译不使用 AI Key，复杂内容可主动精译</div></div><span class="spacer"></span><button class="secondary compact" data-action="translate-visible">翻译当前对话</button><button class="auto-toggle ${assistantState.autoTranslate?'on':''}" data-action="auto-translate-toggle">${assistantState.autoTranslate?'自动翻译 已开':'自动翻译'}</button></section>
       <div class="translation-language">${dropdown('customerLanguage','客户语言',customerLanguage(),T.languages)}${b('prepare-translation','准备翻译','secondary')}${b('ai-translate-latest','AI 精译最近一条')}</div><div class="tiny" data-translation-status role="status">${e(translationNotice||`已读取 ${customerCount} 条客户消息。首次使用需下载语言包；可手动更正语言。`)}</div>
       ${r?`${businessInsights(r)}<section class="assistant-section"><div class="section-head"><strong>应对建议 · 3 条</strong></div>${r.replies.map((x,i)=>`<button class="reply-card" data-reply="${i}"><span class="reply-label">${e(x.label)}</span><strong>${e(x.zh)}</strong><em>使用草稿</em></button>`).join('')}</section>`:`<button class="primary full hero" data-action="analyze">${assistantState.loading?'正在分析客户需求…':'AI 分析客户 · 给出应对建议'}</button>`}
-      <section class="composer"><div class="section-head"><strong>回复客户</strong><span class="tiny" data-target-language>目标：${e(T.label(customerLanguage()))}</span></div><textarea data-draft-zh placeholder="输入中文，或点击语音输入…">${e(assistantState.draftZh)}</textarea><div data-composer-tools>${composerTools()}</div></section>`;
+      <section class="composer"><div class="section-head"><strong>回复客户</strong><span class="tiny" data-target-language>目标：${e(T.label(customerLanguage()))}</span></div><textarea data-draft-zh placeholder="输入中文，或点击语音输入…">${e(assistantState.draftZh)}</textarea><div data-composer-tools>${composerTools()}</div></section><div data-p0-fx-slot></div>`;
   }
   function phrases(){
     const rows=db.phrases;
@@ -174,6 +200,7 @@
     ui.innerHTML=`${!ctx?`<button class="launcher" data-action="toggle">贸伴</button>`:''}${opened?`<aside class="panel ${view==='assistant'?'wide':''}" aria-label="外贸客户助手"><div class="top"><strong>贸伴</strong><nav>${b('assistant','回复助手',view==='assistant'?'nav-active':'link')}${b('card','客户资料',view==='card'?'nav-active':'link')}${b('dashboard','客户库')}</nav><span class="spacer"></span>${b('settings','设置')}${b('close','关闭')}</div><div class="scroll"><div data-feedback>${saveError?`<div class="error" role="alert">${e(saveError)}</div>`:''}</div>${({assistant,phrases,phraseForm,card,list,dashboard,editor,quotes,quoteDetail,scan,stage:stageForm,quote:quoteForm,follow:followForm,note:noteForm,settings}[view] || card)()}</div><div class="foot">本机 · ${BUILD_VERSION}<span class="spacer"></span>${e(db.account)}</div></aside>`:''}`;
     updateInline();
     syncTheme();
+    p0?.mountFxSlot(root.querySelector('[data-p0-fx-slot]'));
     setupPanelDrag();
     const scroll=root.querySelector('.scroll');if(scroll)scroll.scrollTop=scrollTop;
   }
@@ -226,6 +253,7 @@
     if(changed){epoch++;translationNotice='';draftChanged();polishState.loading=false;polishState.source='draft';browsingId=null;detectionEpoch=null;manualId=null;view='assistant';editId=null;saveError='';assistantState={loading:false,result:null,draftZh:'',draftTarget:'',filled:false,error:'',autoTranslate:!!translationStore.autoTranslate};}
     ctx=next;
     if(detectionEpoch===epoch&&ctx?.identity){detectionEpoch=null;opened=true;view=current()?'card':'list';force=true;}
+    syncP0();
     if(changed||force||(identityChanged&&!['editor','quote','follow','note','stage'].includes(view)))render();else if(anchorChanged||presenceChanged)updateInline();
     updateRows();applyCachedTranslations();if(assistantState.autoTranslate)scheduleAutoTranslate();
   }
@@ -364,7 +392,7 @@
   }
   ui.addEventListener('pointerdown',event=>{if(!event.target.closest('[data-custom-select]'))root.querySelectorAll('[data-custom-select].open').forEach(node=>{node.classList.remove('open');node.querySelector('[data-select-trigger]')?.setAttribute('aria-expanded','false');});});
   ui.addEventListener('click',async event=>{
-    const el=event.target.closest('button');if(!el||busy||destroyed)return;
+    const el=event.target.closest('button');if(!el||busy||destroyed||el.closest('[data-p0-fx]'))return;
     // Re-read the page before acting, including during fast conversation switches.
     const previousEpoch=epoch;refreshContext();if(epoch!==previousEpoch||!el.isConnected)return;
     busy=true;
@@ -379,7 +407,7 @@
         const box=el.closest('[data-custom-select]'),hidden=box.querySelector('input[type="hidden"]'),trigger=box.querySelector('[data-select-trigger]');
         hidden.value=el.dataset.selectValue;box.querySelector('[data-select-label]').textContent=el.dataset.selectText;box.classList.remove('open');trigger.setAttribute('aria-expanded','false');
         box.querySelectorAll('[data-select-value]').forEach(option=>{const selected=option===el;option.classList.toggle('selected',selected);option.setAttribute('aria-selected',String(selected));let check=option.querySelector('.check');if(selected&&!check){check=document.createElement('span');check.className='check';check.textContent='✓';option.append(check);}if(!selected)check?.remove();});
-        if(hidden.name==='customerLanguage'){await saveCustomerLanguage(hidden.value);draftChanged();assistantState.draftTarget='';updateComposerTools();const target=root.querySelector('[data-target-language]');if(target)target.textContent='目标：'+T.label(hidden.value);translationStatus('客户语言已更新。首次使用可点“准备翻译”。');}
+        if(hidden.name==='customerLanguage'){await saveCustomerLanguage(hidden.value);syncP0();draftChanged();assistantState.draftTarget='';updateComposerTools();const target=root.querySelector('[data-target-language]');if(target)target.textContent='目标：'+T.label(hidden.value);translationStatus('客户语言已更新。首次使用可点“准备翻译”。');}
         const filter=box.dataset.filterSelect;if(filter){filters[filter]=hidden.value;root.querySelector('[data-dashboard-results]').innerHTML=dashboardRows();}
         trigger.focus();return;
       }
@@ -456,10 +484,10 @@
     const row=event.target.closest?.('#pane-side [role="row"], #pane-side [role="listitem"]');
     if(row&&ctx&&row!==ctx.selected?.closest('[role="row"], [role="listitem"]')){
       rowPhones=new WeakMap();
-      if(!C.phone(ctx.title)){ctx.identity=null;epoch++;manualId=null;view='card';render();}
+      if(!C.phone(ctx.title)){ctx.identity=null;epoch++;manualId=null;view='card';syncP0();render();}
     }
   },true);
-  function syncTheme(){host.dataset.theme=document.body.classList.contains('dark')?'dark':'light';if(inlineHost)inlineHost.dataset.theme=host.dataset.theme;}
+  function syncTheme(){host.dataset.theme=document.body.classList.contains('dark')?'dark':'light';if(inlineHost)inlineHost.dataset.theme=host.dataset.theme;p0?.syncTheme();}
   const themeObserver=new MutationObserver(syncTheme);themeObserver.observe(document.body,{attributes:true,attributeFilter:['class']});syncTheme();
   function startDevHotReload(){
     if(!chrome.runtime.getManifest?.()?.host_permissions?.includes('http://127.0.0.1:17321/*'))return;
