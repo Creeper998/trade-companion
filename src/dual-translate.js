@@ -4,7 +4,7 @@
 
   // Engines use TradeTranslation's (text, source, target) signature.
   async function translateWithFallback(text, {
-    primary, fallback, fallbackEnabled=false, source='auto', target='zh', timeoutMs=10000
+    primary, fallback, fallbackEnabled=false, source='auto', target='zh', timeoutMs=10000, signal
   }={}){
     if(typeof text!=='string'||!text.trim())throw new TypeError('没有可翻译的文字');
     if(!primary){
@@ -12,6 +12,7 @@
       primary=localClient?.translate;
     }
     async function run(engine,provider,fallbackReason=null){
+      signal?.throwIfAborted();
       let timer;
       try{
         if(!engine)throw new Error("本地翻译未加载");
@@ -24,7 +25,8 @@
         const value=typeof result==='string'?{text:result}:result;
         if(typeof value?.text!=='string'||!value.text.trim())throw new Error('翻译结果为空');
         const from=value.sourceLanguage||source, to=value.targetLanguage||target;
-        if(from!==to&&value.text.trim()===text.trim()){
+        const base=lang=>lang.toLowerCase().split(/[-_]/)[0];
+        if(base(from)!==base(to)&&value.text.trim()===text.trim()){
           throw Object.assign(new Error('返回原文'),{name:'UntranslatedError'});
         }
         return {...value,provider,fallbackReason};
@@ -32,6 +34,7 @@
     }
     try{return await run(primary,'primary');}
     catch(error){
+      signal?.throwIfAborted();
       if(fallbackEnabled!==true||typeof fallback!=='function')throw error;
       const reason=error?.name==='TimeoutError'?'timeout':
         error?.name==='UntranslatedError'?'untranslated':
