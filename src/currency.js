@@ -242,6 +242,9 @@
     if (typeof input === 'number') {
       if (!Number.isFinite(input)) throw new Error(`${label}必须为有限数字。`);
       if (input < 0 || Object.is(input, -0)) throw new Error(`${label}不能为负数。`);
+      if (input > Number.MAX_SAFE_INTEGER) {
+        throw new Error(`${label}超出安全整数范围，请改用字符串传入精确数值。`);
+      }
       raw = String(input);
     } else if (typeof input === 'string') {
       raw = input.trim();
@@ -278,6 +281,9 @@
     if (scale > MAX_EXPONENT || scale < -MAX_EXPONENT) {
       throw new Error(`${label}超出允许精度范围。`);
     }
+    if (digitsRaw !== '0' && scale < 0 && (digitsRaw.length - scale) > MAX_SIGNIFICANT_DIGITS) {
+      throw new Error(`${label}有效位数过多。`);
+    }
 
     let num;
     let den;
@@ -312,10 +318,7 @@
     return {num: rat.num, den: rat.den, text};
   }
 
-  function formatRatFixed(rat, decimals) {
-    if (!Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS) {
-      throw new Error(`小数位数需为 0 到 ${MAX_DECIMALS} 的整数。`);
-    }
+  function formatRatFixedRaw(rat, decimals) {
     const factor = 10n ** BigInt(decimals);
     const scaled = rat.num * factor;
     let q = scaled / rat.den;
@@ -326,6 +329,26 @@
     return `${s.slice(0, -decimals)}.${s.slice(-decimals)}`;
   }
 
+  function formatRatFixed(rat, decimals) {
+    if (!Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS) {
+      throw new Error(`小数位数需为 0 到 ${MAX_DECIMALS} 的整数。`);
+    }
+    return formatRatFixedRaw(rat, decimals);
+  }
+
+  function toSafeExactNumber(decimalText, decimals) {
+    const numeric = Number(decimalText);
+    if (!Number.isFinite(numeric)) return null;
+    const [whole] = decimalText.split('.');
+    if (BigInt(whole) > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+    try {
+      const reparsed = parseDecimal(String(numeric), {allowZero: true, label: '数值'});
+      return formatRatFixed(reparsed, decimals) === decimalText ? numeric : null;
+    } catch {
+      return null;
+    }
+  }
+
   function trimDecimal(text) {
     return text.includes('.') ? text.replace(/\.?0+$/, '') : text;
   }
@@ -334,16 +357,16 @@
     if (rat.num === 0n) return '0';
     let decimals = defaultDecimals;
     if (rat.num * 100n < rat.den) {
-      // Preserve at least 4 significant digits for small inverse rates (e.g. IDR/VND -> USD).
+      // Preserve at least 4 significant digits for arbitrarily small positive rates (e.g. 1e-18).
       let leadingZeros = 0;
       let probe = rat.num * 10n;
-      while (probe < rat.den && leadingZeros < 8) {
+      while (probe < rat.den && leadingZeros < 64) {
         probe *= 10n;
         leadingZeros += 1;
       }
-      decimals = Math.min(MAX_DECIMALS, Math.max(defaultDecimals, leadingZeros + 4));
+      decimals = Math.max(defaultDecimals, leadingZeros + 4);
     }
-    return trimDecimal(formatRatFixed(rat, decimals));
+    return trimDecimal(formatRatFixedRaw(rat, decimals));
   }
 
   function addThousandsGrouping(decimalText) {
@@ -354,15 +377,16 @@
 
   function normalizeCountryCode(countryCode) {
     if (typeof countryCode !== 'string') return '';
-    const code = countryCode.trim().toUpperCase();
-    return /^[A-Z]{2}$/.test(code) ? code : '';
+    const trimmed = countryCode.trim();
+    return /^[A-Za-z]{2}$/.test(trimmed) ? trimmed.toUpperCase() : '';
   }
 
   function normalizeCurrencyCode(currencyCode) {
     if (typeof currencyCode !== 'string') return '';
-    const raw = currencyCode.trim().toUpperCase();
-    const code = CURRENCY_ALIASES[raw] || raw;
-    return /^[A-Z]{3}$/.test(code) ? code : '';
+    const trimmed = currencyCode.trim();
+    if (!/^[A-Za-z]{3}$/.test(trimmed)) return '';
+    const raw = trimmed.toUpperCase();
+    return CURRENCY_ALIASES[raw] || raw;
   }
 
   function requireCurrencyCode(currencyCode, label = '币种') {
@@ -585,7 +609,8 @@
       if (!cacheTable) return true;
       const ts = Date.parse(cacheTable.snapshot.updatedAt);
       if (Number.isNaN(ts)) return true;
-      return (at - ts) > ttlMs;
+      const age = at - ts;
+      return age < 0 || age >= ttlMs;
     }
 
     function setCachedRates(payload) {
@@ -656,6 +681,14 @@
       const to = requireCurrencyCode(toCurrency, '目标币种');
 
       if (from === to) {
+        const known = Boolean(
+          CURRENCIES[from] ||
+          offlineTable.parsed[from] ||
+          (cacheTable && cacheTable.parsed[from])
+        );
+        if (!known) {
+          throw new Error(`不支持的币种：${from}。`);
+        }
         return {
           from,
           to,
@@ -722,7 +755,7 @@
         from: resolved.from,
         to: resolved.to,
         rate,
-        rateNumber: Number(formatRatFixed(resolved.rat, MAX_DECIMALS)),
+        rateNumber: Number(formatRateString(resolved.rat, MAX_DECIMALS)),
         inverseRate,
         source: resolved.source,
         locked: resolved.locked,
@@ -754,7 +787,7 @@
         ...rateInfo,
         amount: parsedAmount.text,
         result,
-        value: Number(result),
+        value: toSafeExactNumber(result, decimals),
         decimals,
         formatted
       };

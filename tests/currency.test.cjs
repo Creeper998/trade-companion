@@ -348,3 +348,51 @@ test('exports and imports state snapshots cleanly and integrates with TradeEnric
   assert.equal(inferred.countryCode, 'MY');
   assert.equal(Currency.currencyForCountry(inferred.countryCode), 'MYR');
 });
+
+test('handles tiny rates, persistence round-trip, unsafe JS precision, TTL boundaries, and strict ASCII codes', () => {
+  let currentTime = Date.parse('2026-12-27T10:00:00.000Z');
+  const engine = Currency.createEngine({
+    ttlMs: 60 * 60 * 1000,
+    now: () => currentTime
+  });
+
+  // Tiny positive rate must never display as "0" or rateNumber 0.
+  engine.lockRate('USD', 'CNY', '1e-18');
+  const tiny = engine.convert('1e18', 'USD', 'CNY');
+  assert.equal(tiny.result, '1.00');
+  assert.equal(tiny.rate, '0.000000000000000001');
+  assert.equal(tiny.rateNumber, 1e-18);
+
+  // Expanded scientific notation exceeding MAX_SIGNIFICANT_DIGITS is rejected up front so locks always round-trip.
+  assert.throws(() => engine.lockRate('EUR', 'USD', '1234567890123e18'));
+  engine.lockRate('EUR', 'USD', '123456789012e18');
+  const roundTripped = Currency.createEngine({initialState: engine.exportState()});
+  assert.equal(roundTripped.getLockedRate('EUR', 'USD').rate, '123456789012000000000000000000');
+
+  // Unsafe JS numbers are rejected as numeric input; exact large string results avoid returning lossy Number values.
+  assert.throws(() => engine.convert(9007199254740993, 'USD', 'USD'));
+  const bigExact = engine.convert('9007199254740993', 'USD', 'USD');
+  assert.equal(bigExact.result, '9007199254740993.00');
+  assert.equal(bigExact.value, null);
+
+  // Future timestamps and exact TTL boundary must be flagged stale.
+  engine.setCachedRates({
+    base: 'USD',
+    updatedAt: '2099-01-01T00:00:00.000Z',
+    rates: {USD: '1', CNY: '7.20'}
+  });
+  assert.equal(engine.isCacheStale(), true);
+  engine.setCachedRates({
+    base: 'USD',
+    updatedAt: '2026-12-27T10:00:00.000Z',
+    rates: {USD: '1', CNY: '7.20'}
+  });
+  assert.equal(engine.isCacheStale(), false);
+  currentTime += 60 * 60 * 1000;
+  assert.equal(engine.isCacheStale(), true);
+
+  // Unknown same-currency and non-ASCII lookalike codes must be rejected.
+  assert.throws(() => engine.convert('100', 'ZZZ', 'ZZZ'));
+  assert.equal(Currency.currencyForCountry('ıd'), null);
+  assert.equal(Currency.normalizeCurrencyCode('ıdr'), '');
+});
