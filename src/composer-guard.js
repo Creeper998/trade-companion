@@ -15,11 +15,11 @@
     const groups = [[], [], []];
     for (const phrase of phrases) {
       if (!phrase?.target?.trim()) continue;
-      const title = phrase.title.trim().toLowerCase();
-      if (title === prefix) groups[0].push(phrase);
-      else if (title.startsWith(prefix)) groups[1].push(phrase);
+      const title = typeof phrase.title === 'string' ? phrase.title.trim().toLowerCase() : '';
+      if (title && title === prefix) groups[0].push(phrase);
+      else if (title && title.startsWith(prefix)) groups[1].push(phrase);
       else if ([phrase.category, phrase.product, phrase.zh, phrase.target]
-        .some(value => value?.trim().toLowerCase().startsWith(prefix))) groups[2].push(phrase);
+        .some(value => typeof value === 'string' && value.trim().toLowerCase().startsWith(prefix))) groups[2].push(phrase);
     }
     return {start: caret - match[1].length - 1, end: caret, candidates: groups.flat()};
   }

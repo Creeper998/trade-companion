@@ -23,6 +23,9 @@ test('ranks exact title before prefixes and metadata without mutating the librar
     start:0, end:3, candidates:[phrases[2], phrases[1], phrases[0]]
   });
   assert.deepEqual(matchShortcut('/', 1, phrases).candidates, phrases.slice(0, 3));
+  const untitled = [{target:'Only target'}, {title:'HI', target:'Hi'}];
+  assert.deepEqual(matchShortcut('/', 1, untitled).candidates, [untitled[1], untitled[0]]);
+  assert.deepEqual(matchShortcut('/only', 5, untitled).candidates, [untitled[0]]);
 });
 test('Tab replaces only the active token and preserves suffix and UTF-16 caret', () => {
   const before = '👋 /old\n';
