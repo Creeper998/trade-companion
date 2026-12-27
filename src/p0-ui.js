@@ -682,9 +682,15 @@
       });
 
       confirmBtn.addEventListener('click', () => {
+        if (pending !== nextPending) return;
         const currentPending = pending;
         close();
-        if (!currentPending || currentPending.chatKey !== ctx.chatKey) return;
+        const {composer, sendButton, text, chatKey} = currentPending;
+        if (chatKey !== ctx.chatKey || !composer.isConnected || composer !== getComposer() ||
+            text !== readComposerText(composer)) return;
+        if (currentPending.trigger === 'click' || options.preferSendButtonOnConfirm) {
+          if (sendButton !== getSendButton()) return;
+        }
         if (typeof options.onConfirmSend === 'function') {
           options.onConfirmSend(currentPending);
           return;

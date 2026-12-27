@@ -201,6 +201,19 @@ test('Chinese send guard intercepts foreign chat Enter/Click, allows one-shot co
   assert.equal(clickSends, 1);
   assert.equal(doc.querySelector('[data-p0-guard-modal]'), null);
 
+  // A confirmation belongs to exactly one preview, not a replacement draft or modal.
+  sendBtn.click();
+  const stale = doc.querySelector('[data-p0-guard-confirm]');
+  setEditableText(doc, composer, 'Different price');
+  stale.click();
+  assert.equal(clickSends, 1);
+  setEditableText(doc, composer, '新的报价');
+  sendBtn.click();
+  stale.click();
+  assert.equal(clickSends, 1);
+  assert.ok(doc.querySelector('[data-p0-guard-modal]'));
+  doc.querySelector('[data-p0-guard-cancel]').click();
+
   // 3) English-only text passes immediately without modal
   setEditableText(doc, composer, 'Price is $100 FOB.');
   composer.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
