@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "贸伴 · 外贸客户助手",
-  "version": "0.7.11",
+  "version": "0.7.12",
   "description": "WhatsApp 外贸回复、翻译、话术、客户分级、报价和跟进助手。",
   "permissions": [
     "storage"
@@ -45,7 +45,9 @@
       "matches": [
         "https://web.whatsapp.com/*"
       ],
-      "css": ["src/dock.css"],
+      "css": [
+        "src/dock.css"
+      ],
       "js": [
         "vendor/libphonenumber-min.js",
         "vendor/country-zones.js",
