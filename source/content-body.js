@@ -81,7 +81,7 @@
     return translator.detect(texts,translationStatus);
   }
   async function freeTranslate(text,target){return translator.translate(text,'auto',target,translationStatus);}
-  function businessInsights(r){return `<section class="business-insights"><div class="section-head"><strong>客户情况</strong>${b('analyze','重新分析')}</div><p>${e(r.summary)}</p>${r.facts?.length?`<div class="insight-facts">${r.facts.map(f=>`<details><summary><span>${e(f.field)}</span> ${e(f.value)}</summary><div class="tiny">原文：${e(f.evidence)}</div></details>`).join('')}</div>`:''}${r.missing?.length?`<div class="insight-label">需要问清</div><ul>${r.missing.map(x=>`<li>${e(x)}</li>`).join('')}</ul>`:''}${r.risks?.length?`<div class="insight-label">沟通注意</div><ul>${r.risks.map(x=>`<li>${e(x)}</li>`).join('')}</ul>`:''}<div class="next-step"><span class="tiny">建议下一步</span><div>${e(r.grade?.nextAction||'先澄清客户需求')}</div></div><div class="toolbar">${r.saved?'<span class="tiny">已存入客户备注</span>':chatCustomer()?b('save-insights','保存到客户备注','secondary'):b('list','关联客户后可保存','secondary')}</div></section>`;}
+  function businessInsights(r){return `<section class="business-insights"><div class="section-head"><strong>客户情况</strong>${assistantState.loading?'<span role="status">正在重新分析…</span>':b('analyze','重新分析')}</div><p>${e(r.summary)}</p>${r.facts?.length?`<div class="insight-facts">${r.facts.map(f=>`<details><summary><span>${e(f.field)}</span> ${e(f.value)}</summary><div class="tiny">原文：${e(f.evidence)}</div></details>`).join('')}</div>`:''}${r.missing?.length?`<div class="insight-label">需要问清</div><ul>${r.missing.map(x=>`<li>${e(x)}</li>`).join('')}</ul>`:''}${r.risks?.length?`<div class="insight-label">沟通注意</div><ul>${r.risks.map(x=>`<li>${e(x)}</li>`).join('')}</ul>`:''}<div class="next-step"><span class="tiny">建议下一步</span><div>${e(r.grade?.nextAction||'先澄清客户需求')}</div></div><div class="toolbar">${r.saved?'<span class="tiny">已存入客户备注</span>':chatCustomer()?b('save-insights','保存到客户备注','secondary'):b('list','关联客户后可保存','secondary')}</div></section>`;}
   async function aiCall(task,payload){
     const response=await chrome.runtime.sendMessage({type:'trade-ai-call',task,payload});
     if(!response?.ok)throw new Error(response?.error||'AI 请求失败。');aiConfig.hasKey=true;return response.data;
@@ -171,7 +171,7 @@
       <button class="secondary compact" data-action="fallback" aria-pressed="${allowFallback}">本会话手动翻译失败时使用 AI：${allowFallback?'开':'关'}</button>
       <section class="translation-control"><div><strong>本地优先 · 自动翻译仅本地</strong><div class="tiny">启用兜底后，手动翻译失败的文字将发送至当前 AI 服务</div></div><span class="spacer"></span><button class="secondary compact" data-action="translate-visible">翻译当前对话</button><button class="auto-toggle ${assistantState.autoTranslate?'on':''}" data-action="auto-translate-toggle">${assistantState.autoTranslate?'自动翻译 已开':'自动翻译'}</button></section>
       <div class="translation-language">${dropdown('customerLanguage','客户语言',customerLanguage(),T.languages)}${b('prepare-translation','准备翻译','secondary')}${b('ai-translate-latest','AI 精译最近一条')}</div><div class="tiny" data-translation-status role="status">${e(translationNotice||`已读取 ${customerCount} 条客户消息。首次使用需下载语言包；可手动更正语言。`)}</div>
-      ${r?`${businessInsights(r)}<section class="assistant-section"><div class="section-head"><strong>应对建议 · 3 条</strong></div>${r.replies.map((x,i)=>`<button class="reply-card" data-reply="${i}"><span class="reply-label">${e(x.label)}</span><strong>${e(x.zh)}</strong><em>使用草稿</em></button>`).join('')}</section>`:`<button class="primary full hero" data-action="analyze">${assistantState.loading?'正在分析客户需求…':'AI 分析客户 · 给出应对建议'}</button>`}
+      ${r?`${businessInsights(r)}<section class="assistant-section"><div class="section-head"><strong>应对建议 · 3 条</strong></div>${r.replies.map((x,i)=>`<button class="reply-card" data-reply="${i}"><span class="reply-label">${e(x.label)}</span><strong>${e(x.zh)}</strong><em>使用草稿</em></button>`).join('')}</section>`:`<button class="primary full hero" data-action="analyze" ${assistantState.loading?'disabled aria-busy="true"':''}>${assistantState.loading?'正在分析客户需求…':'AI 分析客户 · 给出应对建议'}</button>`}
       <section class="composer"><div class="section-head"><strong>回复客户</strong><span class="tiny" data-target-language>目标：${e(T.label(customerLanguage()))}</span></div><textarea data-draft-zh placeholder="输入中文，或点击语音输入…">${e(assistantState.draftZh)}</textarea><div data-composer-tools>${composerTools()}</div></section><div data-p0-fx-slot></div>`;
   }
   function phrases(){
@@ -305,7 +305,7 @@
     if(a==='note'&&current())transition('note');
     if(a==='detect'){detectionEpoch=epoch;opened=false;render();adapter.revealProfile();}
     if(a==='save-binding'&&manualId)await bind(manualId);
-    if(a==='settings'){await refreshAiStatus();transition('settings');}
+    if(a==='settings'){transition('settings');refreshAiStatus().catch(()=>{});}
     if(a==='ai-settings'){const response=await chrome.runtime.sendMessage({type:'trade-ai-open-options'});if(!response?.ok)throw new Error(response?.error||'无法打开 AI 设置。');}
     if(a==='analyze'){
       if(!ctx)throw new Error('请先打开一个聊天。');
@@ -318,7 +318,7 @@
         const c=chatCustomer();if(c){
           const next=structuredClone(db),saved=next.customers[c.id];if(saved.gradeMode!=='manual'){saved.grade=result.grade.level;saved.gradeScore=result.grade.score;saved.gradeReason=result.grade.reason;}saved.inquiryStatus=result.grade.status;saved.aiSummary=result.summary;saved.nextAction=saved.nextAction||result.grade.nextAction;saved.updatedAt=new Date().toISOString();await persist(next);
         }
-      }finally{if(started===epoch){assistantState.loading=false;render();updateRows();}}
+      }finally{if(started===epoch){assistantState.loading=false;if(opened&&view==='assistant')render();updateRows();}}
     }
     if(a==='polish'){
       const source=polishState.source==='target'&&assistantState.draftTarget?'target':'draft',text=source==='target'?assistantState.draftTarget:assistantState.draftZh;
@@ -472,10 +472,26 @@
     autoBusy=true;try{await translateCustomerMessages(6);}catch(err){assistantState.autoTranslate=false;translationStore.autoTranslate=false;await chrome.storage.local.set({[TRANSLATION_KEY]:translationStore});flash('自动翻译已暂停：'+err.message);}finally{autoBusy=false;}
   }
   ui.addEventListener('pointerdown',event=>{if(!event.target.closest('[data-custom-select]'))root.querySelectorAll('[data-custom-select].open').forEach(node=>{node.classList.remove('open');node.querySelector('[data-select-trigger]')?.setAttribute('aria-expanded','false');});});
+  // Only serialize mutations. Network requests and language downloads must not lock navigation.
+  const backgroundActions=new Set(['analyze','polish','translate-draft','ai-translate-draft',
+    'prepare-translation','translate-visible','ai-translate-latest','phrase-ai','phrase-translate']);
+  const pendingActions=new Set();
   ui.addEventListener('click',async event=>{
     const el=event.target.closest('button');if(!el||busy||destroyed||el.closest('[data-p0-fx]'))return;
     // Re-read the page before acting, including during fast conversation switches.
     const previousEpoch=epoch;refreshContext();if(epoch!==previousEpoch||!el.isConnected)return;
+    const task=el.dataset.action;
+    if(backgroundActions.has(task)){
+      if(!event.isTrusted&&task==='translate-visible')return;
+      const key=epoch+':'+(task==='ai-translate-draft'?'translate-draft':task);
+      if(pendingActions.has(key))return;
+      pendingActions.add(key);
+      const origin=view;
+      try{await action(task);}
+      catch(err){if(previousEpoch===epoch&&view===origin)flash('未能完成操作：'+err.message);}
+      finally{pendingActions.delete(key);}
+      return;
+    }
     busy=true;
     try{
       if(el.hasAttribute('data-select-trigger')){
@@ -494,7 +510,7 @@
       }
       if(el.dataset.polishStyle){polishState.style=el.dataset.polishStyle;polishState.preview=null;polishState.error='';updateComposerTools();}
       if(el.dataset.polishSource){polishState.source=el.dataset.polishSource;polishState.preview=null;polishState.error='';updateComposerTools();}
-      if(!event.isTrusted&&['fallback','translate-visible'].includes(el.dataset.action))return;
+      if(!event.isTrusted&&el.dataset.action==='fallback')return;
       if(el.dataset.action)await action(el.dataset.action);
       if(el.dataset.customer)await bind(el.dataset.customer);
       if(el.dataset.openCustomer){browsingId=el.dataset.openCustomer;transition();}

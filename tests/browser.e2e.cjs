@@ -123,6 +123,17 @@ async function main(){
     await page.waitForFunction(()=>!document.querySelector('[data-trade-translation]'));
     await loc('[data-action="fallback"]').waitFor();
     assert.equal(await loc('[data-action="fallback"]').getAttribute('aria-pressed'),'false');
+    await isolated("chrome.runtime.sendMessage=()=>new Promise(()=>{});void 0");
+    await click('[data-action="analyze"]');
+    await loc('[data-action="analyze"][disabled]').waitFor();
+    await click('.dock-tabs [data-action="phrases"]');
+    await click('[data-action="settings"]');
+    await loc('[data-form="account"]').waitFor();
+    await click('[data-action="close"]');
+    assert.equal(await panel.count(),0);
+    await brand.click();
+    await loc('[data-action="analyze"][disabled]').waitFor();
+    console.log('PASS pending AI does not block navigation, settings or close');
     assert.deepEqual(errors,[]);
     console.log('PASS chat isolation');
   }finally{await browser.close();}

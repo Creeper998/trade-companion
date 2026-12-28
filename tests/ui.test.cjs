@@ -56,3 +56,22 @@ test('business analysis presents source evidence and Chinese strategies without 
   const f=await assistantFixture();t.after(()=>f.dom.window.close());f.setReply(async()=>({ok:true,data:{summary:'客户正在询价',facts:[{field:'关注点',value:'价格',evidence:'How much?',messageId:'m1'}],missing:['需要什么型号？'],risks:[],replies:[{label:'确认型号',zh:'请发型号'},{label:'了解数量',zh:'需要多少？'},{label:'澄清用途',zh:'用于什么设备？'}],grade:{level:'B',nextAction:'先确认型号'}}}));await f.click('[data-action="analyze"]');assert.match(f.$('.business-insights').textContent,/How much/);assert.equal(f.requests[0].task,'analyze');assert.equal(f.localCalls.length,0);assert.match(f.root.textContent,/需要什么型号/);
 });
 
+test('pending analysis does not block drafts, settings, closing or editing another form',async t=>{
+  const f=await assistantFixture();t.after(()=>f.dom.window.close());
+  let finish;
+  f.setReply(()=>new Promise(resolve=>{finish=resolve;}));
+  await f.click('[data-action="analyze"]');
+  await f.click('[data-action="analyze"]');
+  assert.equal(f.requests.length,1);
+  f.input('保留草稿');
+  await f.click('[data-action="settings"]');
+  assert.ok(f.$('[data-form="account"]'));
+  await f.click('[data-action="close"]');
+  assert.equal(f.$('.panel'),null);
+  f.w.document.querySelector('[data-trade-companion]').shadowRoot.querySelector('button').click();
+  assert.equal(f.$('[data-draft-zh]').value,'保留草稿');
+  await f.click('[data-action="settings"]');
+  const field=f.$('[name="account"]');field.value='未保存的工作区';
+  finish({ok:false,error:'连接超时'});await tick();
+  assert.equal(f.$('[name="account"]').value,'未保存的工作区');
+});
