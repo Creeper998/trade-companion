@@ -2,7 +2,7 @@
 set -eu
 cd "$HOME/Library/Application Support/TradeCompanion"
 touch paused
-dest="$HOME/Desktop/贸伴-0.7.11/trade-companion"
+dest="$HOME/Applications/ChromeExtensions/trade-companion"
 prev=$(cat previous)
 test -f "$prev/manifest.json"
 rsync -ac --exclude preview.txt "$prev/" "$dest/"

@@ -3,7 +3,7 @@ set -euo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 base="$HOME/Library/Application Support/TradeCompanion"
 repo="$HOME/Project/trade-companion"
-dest="$HOME/Desktop/贸伴-0.7.11/trade-companion"
+dest="$HOME/Applications/ChromeExtensions/trade-companion"
 branch=refs/heads/integration/cre-78-81
 cd "$base"
 [ ! -e paused ] || exit 0
