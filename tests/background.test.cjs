@@ -34,7 +34,7 @@ test('Zhipu Coding Plan uses its own compatible endpoint and never OpenAI',async
 test('legacy MiniMax model text migrates to a valid MiniMax connection',async()=>{
   const listener=loadBackground({apiKey:'mini-secret',model:'miniMax'},async()=>{throw new Error('not expected');});
   const response=await call(listener,{type:'trade-ai-config-status'});
-  assert.equal(response.ok,true);assert.equal(response.data.provider,'minimax');assert.equal(response.data.providerName,'MiniMax');assert.equal(response.data.model,'MiniMax-M3');
+  assert.equal(response.ok,true);assert.equal(response.data.provider,'minimax');assert.equal(response.data.providerName,'MiniMax');assert.equal(response.data.model,'MiniMax-M4');
 });
 
 test('MiniMax domestic connection uses MiniMax domain',async()=>{
@@ -76,3 +76,15 @@ test('business facts must quote a real customer message, never seller suggestion
  const listener=loadBackground({apiKey:'test',model:'gpt-test'},async()=>({ok:true,json:async()=>({output:[{content:[{type:'output_text',text:JSON.stringify(data)}]}]})}));const response=await call(listener,{type:'trade-ai-call',task:'analyze',payload:{messages:[{id:'c1',role:'customer',text:'I need 10'},{id:'s1',role:'seller',text:'USD 50'}]}});assert.equal(response.ok,true);assert.equal(response.data.facts.length,1);assert.equal(response.data.facts[0].field,'数量');
 });
 
+
+test('MiniMax sends the selected ID, including custom models, and ignores prefixed thinking',async()=>{
+  for(const model of ['MiniMax-M4','MiniMax-M4-Highspeed','MiniMax-M3','custom-future-id']){
+    const config={version:2,activeId:'m',connections:[{id:'m',provider:'minimax',plan:'global',model,baseUrl:'https://api.minimax.io/v1',apiKey:'test'}]};
+    const listener=loadBackground(config,async(url,options)=>{
+      assert.equal(JSON.parse(options.body).model,model);
+      return {ok:true,json:async()=>({choices:[{message:{content:'<think>{unused}</think>{"text":"Hello"}'}}]})};
+    });
+    const response=await call(listener,{type:'trade-ai-call',task:'translate',payload:{text:'你好',targetLanguage:'English'}});
+    assert.equal(response.data.text,'Hello');
+  }
+});

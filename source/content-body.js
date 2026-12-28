@@ -4,7 +4,7 @@
   const E = globalThis.TradeEnrichment, B=globalThis.TradeBusiness, P0=globalThis.TradeP0UI;
   const dual=globalThis.TradeCompanionDualTranslate,voice=globalThis.TradeCompanionVoiceNote,expiry=globalThis.TradeCompanionQuoteExpiry;
   let allowFallback=false;
-  let quoteId=null,quoteDraft=null,scanResults=[],browsingId=null,phraseEditId=null,phraseCategory='',showAllCategories=false;
+  let quoteId=null,quoteDraft=null,scanResults=[],browsingId=null,phraseEditId=null;
   let filters={query:'',stage:'',tag:'',onlyDue:false};
   const C = globalThis.TradeCore, adapter = globalThis.TradeAdapters.whatsapp;
   const KEY = 'trade-companion-v1', TRANSLATION_KEY='trade-companion-translations-v1';
@@ -60,7 +60,19 @@
   }
   const translationScope=()=>ctx?`${db.account}|${ctx.platform}|${ctx.fingerprint}`:'';
   const cachedTranslations=()=>Object.entries(translationStore.chats[translationScope()]?.items||{}).map(([id,zh])=>({id,zh}));
-  function applyCachedTranslations(){if(ctx)adapter.applyTranslations(cachedTranslations(),{onRefine:refineMessage});}
+  function latestMessage(items){
+    const last=adapter.messages().findLast(m=>m.role==='customer');
+    return items.find(item=>item.id===last?.id)?.zh||last?.text||'暂无客户文字消息，可以直接写回复。';
+  }
+  function applyCachedTranslations(){
+    if(!ctx)return;
+    const items=cachedTranslations();
+    adapter.applyTranslations(items,{onRefine:refineMessage});
+    const preview=root.querySelector('.last-message');
+    if(!preview)return;
+    const text=latestMessage(items);
+    if(preview.textContent!==text)preview.textContent=text;
+  }
   async function refineMessage(message){
     if(!message)return;const started=epoch;translationStatus('AI 精译中 · 使用当前 AI 连接…');
     try{const result=await aiCall('translate',{text:message.text,targetLanguage:'zh',context:adapter.messages().slice(-6).map(({role,text})=>({role,text}))});if(started!==epoch)return;await rememberTranslations([{id:message.id,zh:result.text}]);translationStatus('AI 精译已更新到消息气泡，请核对专业术语。');}catch(error){if(started===epoch){translationStatus(error.message);flash(error.message);}}
@@ -153,26 +165,41 @@
   function draftChanged(){draftRevision++;assistantState.filled=false;polishState.preview=null;polishState.undo=null;polishState.error='';}
   function composerTools(){
     const p=polishState,preview=p.preview;
-    return `<div class="polish-tools"><div class="section-head"><strong>AI 润色</strong>${assistantState.draftTarget?`<div class="polish-source">${[['draft','我的草稿'],['target','客户语言']].map(([id,label])=>`<button data-polish-source="${id}" aria-pressed="${p.source===id}" class="${p.source===id?'active':''}">${label}</button>`).join('')}</div>`:''}</div><div class="polish-styles">${[['natural','自然一点'],['concise','更简短'],['business','商务礼貌'],['correct','只纠错']].map(([id,label])=>`<button data-polish-style="${id}" class="chip ${p.style===id?'active':''}" aria-pressed="${p.style===id}">${label}</button>`).join('')}<button class="secondary compact" data-action="polish" ${p.loading?'disabled':''}>${p.loading?'润色中…':'润色'}</button></div>
+    return `<div class="polish-tools" ${p.open||preview||p.error||p.undo?'':'hidden'}><div class="section-head"><strong>AI 润色</strong>${assistantState.draftTarget?`<div class="polish-source">${[['draft','我的草稿'],['target','客户语言']].map(([id,label])=>`<button data-polish-source="${id}" aria-pressed="${p.source===id}" class="${p.source===id?'active':''}">${label}</button>`).join('')}</div>`:''}</div><div class="polish-styles">${[['natural','自然一点'],['concise','更简短'],['business','商务礼貌'],['correct','只纠错']].map(([id,label])=>`<button data-polish-style="${id}" class="chip ${p.style===id?'active':''}" aria-pressed="${p.style===id}">${label}</button>`).join('')}<button class="secondary compact" data-action="polish" ${p.loading?'disabled':''}>${p.loading?'润色中…':'润色'}</button></div>
       ${p.error?`<div class="polish-error" role="alert">${e(p.error)} ${b('polish','重试')}</div>`:''}
       ${preview?`<div class="polish-preview"><div class="reply-pair"><div class="pair-side"><span class="pair-label">原稿</span>${e(preview.original)}</div><div class="pair-side translated"><span class="pair-label">润色后 · ${preview.source==='target'?'客户语言':'我的草稿'}</span>${e(preview.text)}</div></div><div class="toolbar">${b('polish-apply','采用这版','primary')}${b('polish-dismiss','保留原稿')}</div><div class="tiny">核对型号、金额与承诺后再采用。</div></div>`:''}
       ${p.undo?`<div class="tiny success-note">已采用润色 ${b('polish-undo','撤销')}</div>`:''}</div>
-      <div class="toolbar">${assistantState.draftTarget?b('fill-draft','填入 WhatsApp ↑','primary'):b('translate-draft','翻译预览','primary')}${b('ai-translate-draft','AI 精译','secondary')}${b('voice','语音输入','secondary')}${b('clear-draft','清空')}</div>${assistantState.draftTarget?`<div class="target-preview"><span class="tiny">${assistantState.translationEngine==='ai'?'AI 精译预览':'客户语言预览'}</span>${e(assistantState.draftTarget)}${assistantState.filled?'<div class="tiny success-note">已填入 WhatsApp，请检查后手动发送</div>':''}</div>`:''}`;
+      <div class="toolbar">${assistantState.draftTarget?b('fill-draft','填入 WhatsApp ↑','primary'):b('translate-draft','预览译文 →','primary')}${b('ai-translate-draft','AI 精译','secondary')}</div>${assistantState.draftTarget?`<div class="target-preview"><span class="tiny">${assistantState.translationEngine==='ai'?'AI 精译预览':'客户语言预览'}</span>${e(assistantState.draftTarget)}${assistantState.filled?'<div class="tiny success-note">已填入 WhatsApp，请检查后手动发送</div>':''}</div>`:''}`;
   }
   function updateComposerTools(){const tools=root.querySelector('[data-composer-tools]');if(tools)tools.innerHTML=composerTools();}
   function assistant(){
-    const c=chatCustomer(),r=assistantState.result,messages=adapter.messages(),customerCount=messages.filter(m=>m.role==='customer').length;
-    const visibleCategories=showAllCategories||categories.indexOf(phraseCategory)>3?categories:categories.slice(0,4);
-    const phraseRows=(db.phrases.length?db.phrases:starters).filter(p=>!phraseCategory||p.category===phraseCategory).slice(0,6);
-    return `<div class="assistant-head"><div><div class="eyebrow">当前对话</div><strong>${e(ctx?.title||'先打开一个聊天')}</strong></div>${c?`${gradeBadge(c)}<button class="secondary compact" data-action="card">客户管理</button>`:''}</div>
-      ${c?`<div class="score-line"><strong>${e(c.grade||'未分级')} · ${e(c.inquiryStatus||c.stage)}</strong>${c.gradeScore?`<span>${e(c.gradeScore)}分</span>`:''}<span class="spacer"></span><div class="grade-set">${['A','B','C'].map(v=>`<button class="${c.grade===v?'selected':''}" data-grade="${v}" title="手动锁定为 ${v} 级">${v}</button>`).join('')}</div></div>${c.gradeReason?`<div class="tiny">${e(c.gradeReason)}</div>`:''}`:'<div class="notice">未关联客户。仍可翻译和生成回复，关联后才会保存分级。</div>'}
-      <div class="chips">${visibleCategories.map(x=>`<button class="chip ${phraseCategory===x?'active':''}" data-category="${e(x)}">${e(x)}</button>`).join('')}${b('more-categories',showAllCategories?'收起':'更多','chip')}${b('phrases','话术库','chip')}</div>
-      <div class="quick-phrases">${phraseRows.map((p,i)=>`<button data-quick="${p.id?e(p.id):'starter-'+i}">${e(p.title)}</button>`).join('')}</div>
-      <button class="secondary compact" data-action="fallback" aria-pressed="${allowFallback}">本会话手动翻译失败时使用 AI：${allowFallback?'开':'关'}</button>
-      <section class="translation-control"><div><strong>本地优先 · 自动翻译仅本地</strong><div class="tiny">启用兜底后，手动翻译失败的文字将发送至当前 AI 服务</div></div><span class="spacer"></span><button class="secondary compact" data-action="translate-visible">翻译当前对话</button><button class="auto-toggle ${assistantState.autoTranslate?'on':''}" data-action="auto-translate-toggle">${assistantState.autoTranslate?'自动翻译 已开':'自动翻译'}</button></section>
-      <div class="translation-language">${dropdown('customerLanguage','客户语言',customerLanguage(),T.languages)}${b('prepare-translation','准备翻译','secondary')}${b('ai-translate-latest','AI 精译最近一条')}</div><div class="tiny" data-translation-status role="status">${e(translationNotice||`已读取 ${customerCount} 条客户消息。首次使用需下载语言包；可手动更正语言。`)}</div>
-      ${r?`${businessInsights(r)}<section class="assistant-section"><div class="section-head"><strong>应对建议 · 3 条</strong></div>${r.replies.map((x,i)=>`<button class="reply-card" data-reply="${i}"><span class="reply-label">${e(x.label)}</span><strong>${e(x.zh)}</strong><em>使用草稿</em></button>`).join('')}</section>`:`<button class="primary full hero" data-action="analyze" ${assistantState.loading?'disabled aria-busy="true"':''}>${assistantState.loading?'正在分析客户需求…':'AI 分析客户 · 给出应对建议'}</button>`}
-      <section class="composer"><div class="section-head"><strong>回复客户</strong><span class="tiny" data-target-language>目标：${e(T.label(customerLanguage()))}</span></div><textarea data-draft-zh placeholder="输入中文，或点击语音输入…">${e(assistantState.draftZh)}</textarea><div data-composer-tools>${composerTools()}</div></section><div data-p0-fx-slot></div>`;
+    const c=chatCustomer(),r=assistantState.result;
+    const phrases=db.phrases.length?db.phrases:starters;
+    return `<div class="reply-desk">
+      <section class="incoming">
+        <div class="who"><strong>${e(ctx?.title||'请先打开聊天')}</strong>${c?gradeBadge(c):''}<span class="spacer"></span>${b('translate-visible','翻译对话')}</div>
+        <div class="last-message" dir="auto">${e(latestMessage(cachedTranslations()))}</div>
+      </section>
+      <section class="write">
+        <div class="who"><strong>写回复</strong><span class="spacer"></span><button class="link" data-action="language" data-target-language>译为 · ${e(T.label(customerLanguage()))} ▾</button></div>
+        <textarea data-draft-zh aria-label="中文草稿" placeholder="用中文写回复，预览译文后再填入 WhatsApp…">${e(assistantState.draftZh)}</textarea>
+        <div class="shortcuts">${b('voice','语音输入')}${b('templates','常用话术')}${b('polish-open','AI 润色')}<span class="spacer"></span>${b('clear-draft','清空')}</div>
+        <div data-composer-tools>${composerTools()}</div>
+      </section>
+      <div class="suggestions">${r?`${businessInsights(r)}<section class="assistant-section"><div class="section-head"><strong>应对建议 · 3 条</strong></div>${r.replies.map((x,i)=>`<button class="reply-card" data-reply="${i}"><span class="reply-label">${e(x.label)}</span><strong>${e(x.zh)}</strong><em>使用草稿</em></button>`).join('')}</section>`:`<button class="suggest" data-action="analyze" ${assistantState.loading?'disabled aria-busy="true"':''}>${assistantState.loading?'正在分析客户需求…':'✦ 生成回复建议'}</button>`}</div>
+      <div class="tiny" data-translation-status role="status">${e(translationNotice)}</div>
+      <details data-tools="templates" hidden><summary>选一句填入草稿</summary>
+        <div class="quick-phrases">${phrases.slice(0,6).map(p=>`<button data-quick="${p.id?e(p.id):'starter-'+starters.indexOf(p)}">${e(p.title)}</button>`).join('')}</div>
+      </details>
+      <details data-tools="language"><summary>翻译设置</summary>
+        <div class="translation-language">${dropdown('customerLanguage','客户语言',customerLanguage(),T.languages)}${b('prepare-translation','准备翻译','secondary')}${b('ai-translate-latest','精译最近一条')}</div>
+        <div class="switches">${b('auto-translate-toggle','自动翻译 · '+(assistantState.autoTranslate?'开':'关'),'secondary compact')}
+        <button class="secondary compact" data-action="fallback" aria-pressed="${allowFallback}">AI 兜底 · ${allowFallback?'开':'关'}</button></div>
+        <p class="tiny">自动翻译仅在本地运行。开启 AI 兜底后，手动翻译失败的文字会发给所选 AI 服务。</p>
+      </details>
+      <details data-tools="fx"><summary>汇率换算与发送保护</summary><div data-p0-fx-slot></div></details>
+      ${c?`<details><summary>客户分级</summary><div class="score-line"><strong>${e(c.grade||'未分级')} · ${e(c.inquiryStatus||c.stage)}</strong>${c.gradeScore?`<span>${e(c.gradeScore)}分</span>`:''}<span class="spacer"></span><div class="grade-set">${['A','B','C'].map(v=>`<button class="${c.grade===v?'selected':''}" data-grade="${v}" title="手动锁定为 ${v} 级">${v}</button>`).join('')}</div></div>${c.gradeReason?`<div class="tiny">${e(c.gradeReason)}</div>`:''}</details>`:''}
+    </div>`;
   }
   function phrases(){
     const rows=db.phrases;
@@ -209,12 +236,14 @@
   let renderedView='';
   function render(){
     if(!db) return;
+    const openedTools=renderedView===view?Array.from(ui.querySelectorAll('details[data-tools][open]'),el=>el.dataset.tools):[];
     const scrollTop=renderedView===view?(root.querySelector('.scroll')?.scrollTop||0):0;renderedView=view;
     const c=current();
     ui.innerHTML=`${!ctx?`<button class="launcher" data-action="toggle">贸伴</button>`:''}${opened?`<aside class="panel ${view==='assistant'?'wide':''}" aria-label="外贸客户助手"><div class="top"><strong>✦ 贸伴</strong><span class="spacer"></span>${b('settings','设置')}${b('close','关闭')}</div><nav class="dock-tabs" aria-label="贸伴功能">${panelNav()}</nav><div class="scroll"><div data-feedback>${saveError?`<div class="error" role="alert">${e(saveError)}</div>`:''}</div>${({assistant,phrases,phraseForm,card,list,dashboard,editor,quotes,quoteDetail,scan,stage:stageForm,quote:quoteForm,follow:followForm,note:noteForm,settings}[view] || card)()}</div><div class="foot">本机 · ${BUILD_VERSION}<span class="spacer"></span>${e(db.account)}</div></aside>`:''}`;
     updateInline();
     syncTheme();
     p0?.mountFxSlot(root.querySelector('[data-p0-fx-slot]'));
+    for(const tool of ui.querySelectorAll('details[data-tools]')){tool.open=openedTools.includes(tool.dataset.tools);if(tool.open)tool.hidden=false;}
     setupPanelDrag();
     const scroll=root.querySelector('.scroll');if(scroll)scroll.scrollTop=scrollTop;
   }
@@ -283,13 +312,17 @@
   }
   async function action(a){
     saveError='';const feedback=root.querySelector('[data-feedback]');if(feedback)feedback.innerHTML='';
+    if(a==='polish-open'){polishState.open=!polishState.open;updateComposerTools();return;}
+    if(a==='language'||a==='templates'){
+      const tool=root.querySelector('[data-tools="'+a+'"]');tool.open=!tool.open;tool.hidden=a==='templates'&&!tool.open;
+      if(tool.open)tool.scrollIntoView?.({block:'nearest'});return;
+    }
     if(a==='toggle'){opened=!opened;render();}
     if(a==='close'){opened=false;render();}
     if(a==='card')browsingId=null;
     if(a==='back'||a==='card')transition('card');
     if(a==='assistant'){browsingId=null;transition('assistant');}
     if(a==='phrases')transition('phrases');
-    if(a==='more-categories'){showAllCategories=!showAllCategories;render();}
     if(a==='phrase-new'){phraseEditId=null;transition('phraseForm');}
     if(a==='list'){browsingId=null;opened=true;transition('list');}
     if(a==='dashboard'){browsingId=null;opened=true;transition('dashboard');}
@@ -504,7 +537,7 @@
         const box=el.closest('[data-custom-select]'),hidden=box.querySelector('input[type="hidden"]'),trigger=box.querySelector('[data-select-trigger]');
         hidden.value=el.dataset.selectValue;box.querySelector('[data-select-label]').textContent=el.dataset.selectText;box.classList.remove('open');trigger.setAttribute('aria-expanded','false');
         box.querySelectorAll('[data-select-value]').forEach(option=>{const selected=option===el;option.classList.toggle('selected',selected);option.setAttribute('aria-selected',String(selected));let check=option.querySelector('.check');if(selected&&!check){check=document.createElement('span');check.className='check';check.textContent='✓';option.append(check);}if(!selected)check?.remove();});
-        if(hidden.name==='customerLanguage'){await saveCustomerLanguage(hidden.value);syncP0();draftChanged();assistantState.draftTarget='';updateComposerTools();const target=root.querySelector('[data-target-language]');if(target)target.textContent='目标：'+T.label(hidden.value);translationStatus('客户语言已更新。首次使用可点“准备翻译”。');}
+        if(hidden.name==='customerLanguage'){await saveCustomerLanguage(hidden.value);syncP0();draftChanged();assistantState.draftTarget='';updateComposerTools();const target=root.querySelector('[data-target-language]');if(target)target.textContent='译为 · '+T.label(hidden.value)+' ▾';translationStatus('客户语言已更新。首次使用可点“准备翻译”。');}
         const filter=box.dataset.filterSelect;if(filter){filters[filter]=hidden.value;root.querySelector('[data-dashboard-results]').innerHTML=dashboardRows();}
         trigger.focus();return;
       }
@@ -518,8 +551,7 @@
       if(el.dataset.quoteId){quoteId=el.dataset.quoteId;transition('quoteDetail');}
       if(el.dataset.candidate!==undefined){quoteId=null;quoteDraft=scanResults[Number(el.dataset.candidate)];transition('quote');}
       if(el.dataset.reply!==undefined){const x=assistantState.result?.replies[Number(el.dataset.reply)];if(x){draftChanged();assistantState.draftZh=x.zh;assistantState.draftTarget='';assistantState.filled=false;render();}}
-      if(el.dataset.category){phraseCategory=phraseCategory===el.dataset.category?'':el.dataset.category;render();}
-      if(el.dataset.quick){const p=el.dataset.quick.startsWith('starter-')?starters[Number(el.dataset.quick.slice(8))]:db.phrases.find(x=>x.id===el.dataset.quick);if(p){draftChanged();assistantState.draftZh=p.zh;assistantState.draftTarget=p.target||'';transition('assistant');}}
+      if(el.dataset.quick){el.closest('details').open=false;const p=el.dataset.quick.startsWith('starter-')?starters[Number(el.dataset.quick.slice(8))]:db.phrases.find(x=>x.id===el.dataset.quick);if(p){draftChanged();assistantState.draftZh=p.zh;assistantState.draftTarget=p.target||'';transition('assistant');}}
       if(el.dataset.phraseUse){const p=db.phrases.find(x=>x.id===el.dataset.phraseUse);if(p){draftChanged();assistantState.draftZh=p.zh;assistantState.draftTarget=p.target||'';transition('assistant');}}
       if(el.dataset.phraseEdit){phraseEditId=el.dataset.phraseEdit;transition('phraseForm');}
       if(el.dataset.grade&&current()){

@@ -75,3 +75,14 @@ test('pending analysis does not block drafts, settings, closing or editing anoth
   finish({ok:false,error:'连接超时'});await tick();
   assert.equal(f.$('[name="account"]').value,'未保存的工作区');
 });
+
+test('MiniMax editor retains M3 until an explicit selection and leaves key untouched',async t=>{
+  const f=await optionsFixture();t.after(()=>f.dom.window.close());
+  f.click('[data-edit="mini"]');
+  assert.equal(f.$('[name=model]').value,'MiniMax-M3');
+  f.click('[data-model="MiniMax-M4-Highspeed"]');
+  assert.equal(f.$('[name=model]').value,'MiniMax-M4-Highspeed');
+  assert.equal(f.local[AI_KEY].connections[0].model,'MiniMax-M3');
+  assert.equal(f.$('[name=apiKey]').value,'');
+  assert.equal(f.requests.length,0);
+});
