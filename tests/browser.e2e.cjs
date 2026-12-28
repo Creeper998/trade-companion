@@ -27,10 +27,10 @@ async function main(){
       return r.result.value;
     }
     await page.route('**/*',route=>route.request().url()===url?route.fulfill({
-      contentType:'text/html',body:`<!doctype html><style>body{margin:0}</style><div id="app"><main id="main"><header><div><span data-testid="conversation-info-header-chat-title">+60123456789</span></div></header>
+      contentType:'text/html',body:`<!doctype html><style>body{margin:0}</style><div id="app"><div id="side"><header></header></div><main id="main" style="min-height:680px;display:flex;flex-direction:column"><header><div><span data-testid="conversation-info-header-chat-title">+60123456789</span></div></header>
       <div class="message-in" data-id="false_01"><span data-testid="msg-text">Hola mundo</span></div>
       <div class="message-in" data-id="false_02"><audio></audio></div>
-      <footer><div contenteditable="true" role="textbox" data-testid="conversation-compose-box-input"></div></footer></main></div>`
+      <div style="flex:1"></div><footer><div contenteditable="true" role="textbox" data-testid="conversation-compose-box-input"></div></footer></main></div>`
     }):route.abort());
     const worker=browser.serviceWorkers()[0]||await browser.waitForEvent('serviceworker',{timeout:5000});
     const db=TradeCore.empty(),c=TradeCore.makeCustomer({name:'E2E',timezone:'Asia/Shanghai'});
@@ -114,14 +114,11 @@ async function main(){
     await click('[data-action="translate-visible"]');
     await loc('[data-translation-status]').filter({hasText:'返回原文'}).waitFor();
     assert.deepEqual(await isolated('calls'),[]);
-    await loc('[data-action="fallback"]').evaluate(button=>button.click());
-    assert.equal(await loc('[data-action="fallback"]').getAttribute('aria-pressed'),'false');
-    await click('[data-action="fallback"]');
-    await click('[data-action="translate-visible"]');
+    await click('[data-action="ai-translate-latest"]');
     await loc('#main').getByText('备用译文',{exact:true}).waitFor();
     assert.equal(await loc('.last-message').innerText(),'备用译文');
     assert.deepEqual(await isolated('calls'),['sin traducir']);
-    console.log('PASS opt-in fallback');
+    console.log('PASS free translation failure only calls AI on explicit click');
     await click('.dock-tabs [data-action="quotes"]');
     await loc('.quote-expiry-badge--red').waitFor();
     await click('[data-action="quote"]');
@@ -133,10 +130,48 @@ async function main(){
     const saved=await worker.evaluate(async()=> (await chrome.storage.local.get('trade-companion-v1'))['trade-companion-v1']);
     assert.equal(saved.customers[c.id].quotes.find(q=>q.number==='Q-2').expiresAt,'2099-01-01');
     console.log('PASS quote expiry + save');
-    await page.evaluate(()=>document.querySelector('header span').textContent='+442012345678');
+    await click('.dock-tabs [data-action="card"]');
+    await click('[data-action="taxonomy"]');
+    await loc('input[name="label"]').fill('等定金');
+    await click('[data-form="taxonomy"] button[type="submit"]');
+    await loc('[data-rename="等定金"]').waitFor();
+    await click('[data-action="close"]');
+    await click('[data-mb-strip] [data-phase="等定金"]');
+    await loc('[data-mb-strip] [data-phase="等定金"][aria-pressed="true"]').waitFor();
+    await click('[data-mb-filter] button');
+    await click('[data-filter-select="stage"] [data-select-trigger]');
+    await click('[data-filter-select="stage"] [data-select-value="等定金"]');
+    assert.equal(await loc('[data-open-customer]').count(),1);
+    await click('[data-action="close"]');
+    await click('[data-action="open-templates"]');
+    const menu=await loc('.mb-menu').boundingBox();
+    assert.ok(menu.y+menu.height<=(await loc('[data-action="open-templates"]').boundingBox()).y);
+    await click('[data-action="add-template"]');
+    await loc('[name="title"]').fill('定金');
+    await loc('[name="zh"]').fill('请确认定金');
+    await click('[data-form="phrase"] [type="submit"]');
+    await click('[data-phrase-use]');
+    assert.equal(await loc('[data-draft-zh]').inputValue(),'请确认定金');
+    console.log('PASS custom stage → sidebar filter → create and use phrase');
+    await isolated(`chrome.runtime.sendMessage=async m=>m.task==='analyze'?{ok:true,data:{summary:'采购需求',facts:[{field:'产品',value:'灯具',evidence:'Hola mundo'}],grade:{nextAction:'确认规格'},replies:[{label:'确认',zh:'请确认规格'}]}}:{ok:false};void 0`);
+    await click('[data-action="analyze"]');
+    page.once('dialog',d=>d.accept());
+    await click('[data-reply="0"]');
+    assert.equal(await loc('[data-draft-zh]').inputValue(),'请确认规格');
+    await click('[data-action="save-insights"]');
+    await loc('[name="facts"]').fill('核实过的资料');
+    await click('[data-form="facts"] [type="submit"]');
+    await loc('.notes').filter({hasText:'核实过的资料'}).waitFor();
+    console.log('PASS AI suggestions → draft → review → saved notes');
+    await page.evaluate(()=>document.querySelector('#main header span').textContent='+442012345678');
     await page.waitForFunction(()=>!document.querySelector('[data-trade-translation]'));
-    await loc('[data-action="fallback"]').waitFor({state:'attached'});
-    assert.equal(await loc('[data-action="fallback"]').getAttribute('aria-pressed'),'false');
+    assert.equal(await loc('[data-action="fallback"]').count(),0);
+    await click('[data-action="close"]');
+    await click('[data-mb-strip] [data-phase="询价中"]');
+    await loc('[data-mb-strip] [data-phase="询价中"][aria-pressed="true"]').waitFor();
+    await click('[data-action="analysis"]');
+    assert.equal(await loc('[data-draft-zh]').inputValue(),'');
+    console.log('PASS one-click new profile and independent draft');
     await isolated("chrome.runtime.sendMessage=()=>new Promise(()=>{});void 0");
     await click('[data-action="analyze"]');
     await loc('[data-action="analyze"][disabled]').waitFor();
@@ -148,6 +183,19 @@ async function main(){
     await brand.click();
     await loc('[data-action="analyze"][disabled]').waitFor();
     console.log('PASS pending AI does not block navigation, settings or close');
+    await page.reload();
+    await loc('[data-mb-strip] [data-phase="等定金"][aria-pressed="true"]').waitFor();
+    await click('[data-action="open-templates"]');
+    await click('[data-pick]');
+    assert.equal(await loc('[data-draft-zh]').inputValue(),'请确认定金');
+    await click('.dock-tabs [data-action="card"]');
+    await loc('.notes').filter({hasText:'核实过的资料'}).waitFor();
+    await click('[data-type="重点客户"]');
+    await loc('[data-type="重点客户"][aria-pressed="true"]').waitFor();
+    await click('[data-type="经销商"]');
+    await loc('[data-type="经销商"][aria-pressed="true"]').waitFor();
+    assert.equal(await loc('[data-type][aria-pressed="true"]').count(),2);
+    console.log('PASS reload retains classification, phrases and notes; multi-tag');
     assert.deepEqual(errors,[]);
     console.log('PASS chat isolation');
   }finally{await browser.close();}

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "贸伴 · 外贸客户助手",
-  "version": "0.7.15",
+  "version": "0.7.16",
   "description": "WhatsApp 外贸回复、翻译、话术、客户分级、报价和跟进助手。",
   "permissions": [
     "storage"

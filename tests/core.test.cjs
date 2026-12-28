@@ -6,3 +6,15 @@ test('local time respects DST and excludes weekends from working hours',()=>{ass
 test('editing customer preserves quotation history and ID',()=>{const old={id:'x',quotes:[{id:'q',number:'QT-1'}]};const c=C.makeCustomer({name:' Anna ',stage:'已成交',tags:'OEM， PLC'},old);assert.equal(c.id,'x');assert.equal(c.name,'Anna');assert.deepEqual(c.quotes,old.quotes);assert.deepEqual(c.tags,['OEM','PLC']);assert.throws(()=>C.makeCustomer({name:''}));assert.throws(()=>C.makeCustomer({name:'A',timezone:'Nope'}));});
 test('invalid backups are rejected before replacing stored data',()=>{assert.throws(()=>C.validateBackup({}));assert.throws(()=>C.validateBackup({...C.empty(),customers:{x:{id:'y'}}}));assert.deepEqual(C.validateBackup(C.empty()),C.empty());});
 test('0.4 backups migrate to phrase and customer grading fields',()=>{const c=C.makeCustomer({name:'Old',stage:'待开发',tags:''});const old={version:1,customers:{[c.id]:c},bindings:{},account:'x'};delete old.customers[c.id].grade;delete old.customers[c.id].gradeMode;delete old.customers[c.id].gradeScore;delete old.customers[c.id].gradeReason;delete old.customers[c.id].customerType;delete old.customers[c.id].inquiryStatus;delete old.customers[c.id].aiSummary;const next=C.validateBackup(old);assert.deepEqual(next.phrases,[]);assert.equal(next.customers[c.id].grade,'');assert.equal(next.customers[c.id].gradeMode,'auto');});
+test('custom CRM labels rename existing records, block destructive deletes and survive backup',()=>{
+  const db=C.empty();
+  C.editLabel(db,'stages','','等定金');
+  const c=C.makeCustomer({name:'Ana',stage:'等定金',tags:'重点客户,批发'},null,db.stages);
+  db.customers[c.id]=c;
+  C.editLabel(db,'stages','等定金','已催款');
+  C.editLabel(db,'types','重点客户','战略客户');
+  assert.equal(c.stage,'已催款');assert.deepEqual(c.tags,['战略客户','批发']);
+  assert.throws(()=>C.editLabel(db,'types','战略客户',''));
+  assert.throws(()=>C.editLabel(db,'stages','','已催款'));
+  assert.deepEqual(C.validateBackup(JSON.parse(JSON.stringify(db))),db);
+});
