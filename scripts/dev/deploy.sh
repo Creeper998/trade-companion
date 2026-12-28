@@ -28,7 +28,7 @@ process.chdir(dir);
 const m=require('./manifest.json');
 m.content_scripts[0].js.push('preview.js');
 fs.writeFileSync('manifest.json',JSON.stringify(m,null,2));
-fs.appendFileSync('src/background.js','\nconst PREVIEW_BUILD="'+rev+'";importScripts("preview.js");\n');
+fs.appendFileSync('src/background.js','\nconst PREVIEW_BUILD="'+rev+'";importScripts("/preview.js");\n');
 fs.writeFileSync('preview.txt',rev);
 JS
 if ! npm run test:e2e;then echo "$rev" > "$base/failed";exit 1;fi
