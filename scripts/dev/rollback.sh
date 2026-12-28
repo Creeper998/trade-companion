@@ -1,8 +1,8 @@
 #!/bin/bash
 set -eu
-cd "$HOME/Library/Application Support/TradeCompanion"
+cd "$HOME/Project/trade-companion/.local/preview"
 touch paused
-dest="$HOME/Applications/ChromeExtensions/trade-companion"
+dest="$HOME/Project/trade-companion/dist/preview/trade-companion"
 prev=$(cat previous)
 test -f "$prev/manifest.json"
 rsync -ac --exclude preview.txt "$prev/" "$dest/"

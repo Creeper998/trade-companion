@@ -185,6 +185,22 @@
   function phraseForm(){const p=db.phrases.find(x=>x.id===phraseEditId)||{title:'',category:categories[0],product:'',zh:'',target:'',language:'English'};return `<div class="title">${phraseEditId?'编辑话术':'新增话术'}</div><form data-form="phrase" data-epoch="${epoch}" data-id="${e(phraseEditId||'')}">${input('title','名称 *',p.title,'text','required maxlength="80"')}${dropdown('category','分类',p.category||categories[0],categories)}${input('product','适用产品 / 系列',p.product,'text','maxlength="120" placeholder="例如：PLC S7-1200"')}<label class="field">中文话术 *<textarea name="zh" required maxlength="2000">${e(p.zh)}</textarea></label>${dropdown('language','客户语言',T.normalize(p.language==='English'?'en':p.language),T.languages.filter(([id])=>id!=='auto'))}<label class="field">客户语言版本<textarea name="target" maxlength="2000">${e(p.target)}</textarea></label><div class="actions"><button class="primary" type="submit">保存话术</button>${b('phrase-ai','AI 优化话术','secondary')}${b('phrase-translate','免费翻译','secondary')}${b('phrases','取消')}</div>${phraseEditId?`<button type="button" class="danger-link" data-delete-phrase="${e(phraseEditId)}">删除这条话术</button>`:''}</form>`;}
 
   function settings(){const status=aiConfig.hasKey?'已连接':'尚未连接',storage=aiConfig.mode==='session'?'关闭浏览器后清除':aiConfig.mode==='local'?'长期保存在本机':'';return `<div class="title">业务 AI 与本地数据</div><div class="notice">翻译使用浏览器本地引擎，免费且无需 Key。主动精译或开启手动翻译兜底后，对应文字会发送至所选 AI 服务。</div><section class="credential-card"><div><div class="label">当前 AI 连接</div><strong>${e(status)}${aiConfig.providerName?` · ${e(aiConfig.providerName)}`:''}</strong><div class="tiny">${aiConfig.model?`${e(aiConfig.model)}${storage?` · ${e(storage)}`:''}`:'选择厂商并验证 API Key 后即可使用'}</div></div>${b('ai-settings',aiConfig.hasKey?'管理连接':'连接 AI','primary')}</section><div class="notice">可保存多家国内外厂商、API 与 Coding / Token Plan 连接；WhatsApp 页面不会读取或显示 Key。</div><section class="section"><form data-form="account">${input('account','当前工作区名称',db.account,'text','required maxlength="100"')}<div class="actions"><button class="secondary" type="submit">切换工作区</button></div></form></section><section class="section"><div class="label">数据备份</div><div class="actions">${b('export','导出备份','secondary')}${b('import','恢复备份','secondary')}</div><input type="file" data-import accept="application/json,.json" hidden></section><div class="actions">${b('back','返回','secondary')}</div>`;}
+  let panelPosition=null;
+  window.addEventListener('resize',()=>{
+    const panel=ui.querySelector('.panel');
+    if(panel&&panelPosition)panel.reposition();
+  });
+  function setupPanelDrag(){
+    const panel=ui.querySelector('.panel'),handle=panel?.querySelector('.top');if(!panel||!handle)return;
+    const place=(x,y)=>{const rect=panel.getBoundingClientRect(),left=Math.max(4,Math.min(x,window.innerWidth-rect.width-4)),top=Math.max(4,Math.min(y,window.innerHeight-rect.height-4));panel.style.left=left+'px';panel.style.top=top+'px';panel.style.right='auto';panelPosition={x:left,y:top};};
+    panel.reposition=()=>place(panelPosition.x,panelPosition.y);
+    if(panelPosition)panel.reposition();
+    let drag=null;
+    handle.addEventListener('pointerdown',event=>{if(event.button!==0||event.target.closest('button'))return;const rect=panel.getBoundingClientRect();drag={id:event.pointerId,dx:event.clientX-rect.left,dy:event.clientY-rect.top};handle.setPointerCapture(event.pointerId);panel.classList.add('dragging');event.preventDefault();});
+    handle.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.id)return;place(event.clientX-drag.dx,event.clientY-drag.dy);});
+    const stop=event=>{if(!drag||event.pointerId!==drag.id)return;drag=null;panel.classList.remove('dragging');if(handle.hasPointerCapture(event.pointerId))handle.releasePointerCapture(event.pointerId);};
+    handle.addEventListener('pointerup',stop);handle.addEventListener('pointercancel',stop);
+  }
   function panelNav(){
     const tabs=[['assistant','回复助手'],['card',current()?'客户资料':'关联客户'],['dashboard','客户库'],['phrases','话术库']];
     if(current())tabs.push(['quotes','报价'],['follow','跟进']);
@@ -199,7 +215,7 @@
     updateInline();
     syncTheme();
     p0?.mountFxSlot(root.querySelector('[data-p0-fx-slot]'));
-    host.toggleAttribute('data-docked',opened);
+    setupPanelDrag();
     const scroll=root.querySelector('.scroll');if(scroll)scroll.scrollTop=scrollTop;
   }
   function updateInline(){
@@ -209,8 +225,9 @@
       inlineHost.style.cssText='display:inline-flex;align-items:center;margin:0 8px;flex:0 0 auto;max-width:none';
       const sr=inlineHost.attachShadow({mode:'open'}),st=document.createElement('style');st.textContent=STYLES;sr.append(st);
       const wrap=document.createElement('span');wrap.className='header-tools';sr.append(wrap);
+      for(const type of ['pointerdown','mousedown','pointerup','mouseup'])wrap.addEventListener(type,event=>event.stopPropagation());
       wrap.onclick=event=>{event.stopPropagation();const btn=event.target.closest('button');if(!btn)return;refreshContext();browsingId=null;opened=!opened;view=btn.dataset.view||(current()?'card':'list');render();};
-      (ctx.mountPoint || ctx.anchor).append(inlineHost);mountedHeader=ctx.anchor;
+      ctx.anchor.append(inlineHost);mountedHeader=ctx.anchor;
     }
     const wrap=inlineHost.shadowRoot.querySelector('.header-tools');
     const html=`<button class="pill-inline assistant-pill" data-view="assistant" aria-expanded="${opened}">✦ 贸伴</button>`;

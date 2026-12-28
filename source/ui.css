@@ -21,12 +21,12 @@
 .translation-language{display:flex;gap:10px;align-items:flex-end;margin-top:10px}.translation-language>.field{flex:1;margin:0}.translation-language>.secondary{margin-bottom:0;white-space:nowrap}.translation-language+[data-translation-status]{margin-top:7px}.business-insights{margin-top:16px;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;font-size:13px}.business-insights p{margin:8px 0}.insight-label{font-size:11px;font-weight:650;color:var(--muted);margin-top:10px}.business-insights ul{margin:4px 0;padding-left:18px}.insight-facts details{margin-top:7px}.insight-facts summary{font-size:12px;color:var(--text)}.insight-facts summary span{color:var(--muted)}.next-step{margin-top:12px;padding-top:9px;border-top:1px solid var(--line)}
 .quote-expiry-badge{display:inline-block;padding:2px 6px;border-radius:6px}.quote-expiry-badge--red{color:#ad2119;background:#ffe6e3}.quote-expiry-badge--amber{color:#834300;background:#fff0cb}.quote-expiry-badge--green{color:#076749;background:#dbf6ea}
 :host([data-theme="dark"]){--deep:#90e4c8}
-:host .panel,:host .panel.wide{inset:0 0 0 auto;width:clamp(380px,32vw,500px);max-width:100vw;height:100dvh;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:none}
-.panel>.top{cursor:default;padding:14px 16px}
+.panel>.top{cursor:grab;touch-action:none;user-select:none;padding:14px 16px}
 .panel>.top strong{font-size:17px}
 .dock-tabs{display:flex;gap:4px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line)}
 .dock-tabs button{font-size:12px;padding:5px 7px;border-radius:6px}
 .dock-tabs button:hover,.dock-tabs .nav-active,.assistant-pill[aria-expanded="true"]{background:var(--soft);color:var(--deep);font-weight:650}
 .panel>.scroll{flex:1;min-height:0}
 .translation-control,.translation-language{flex-wrap:wrap}
-@media(max-width:960px){:host .panel,:host .panel.wide{inset:auto 0 0;width:100vw;height:58dvh;border-top:1px solid var(--line)}}
+.panel.dragging>.top{cursor:grabbing}
+.panel.wide{width:min(530px,calc(100vw - 24px))}

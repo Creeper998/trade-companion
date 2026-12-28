@@ -7,3 +7,5 @@ node_modules/
 *.key
 store/credentials*
 store/test-keys*
+/dist/
+/.local/

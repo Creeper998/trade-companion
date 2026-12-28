@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
-const base=path.resolve(__dirname,'..'),manifest=JSON.parse(fs.readFileSync(path.join(base,'manifest.json'))),out=path.join(path.dirname(base),'贸伴-商店上架材料'),dest=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'trade-store-'));
+const base=path.resolve(__dirname,'..'),manifest=JSON.parse(fs.readFileSync(path.join(base,'manifest.json'))),out=path.join(base,'dist','store'),dest=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'trade-store-'));
 fs.mkdirSync(out,{recursive:true});
 for(const file of ['options.html','popup.html','THIRD_PARTY.md'])fs.copyFileSync(path.join(base,file),path.join(dest,file));
 for(const dir of ['src','vendor','icons'])fs.cpSync(path.join(base,dir),path.join(dest,dir),{recursive:true});
