@@ -27,10 +27,10 @@ async function main(){
       return r.result.value;
     }
     await page.route('**/*',route=>route.request().url()===url?route.fulfill({
-      contentType:'text/html',body:`<!doctype html><main id="main"><header><div><span data-testid="conversation-info-header-chat-title">+60123456789</span></div></header>
+      contentType:'text/html',body:`<!doctype html><style>body{margin:0}</style><div id="app"><main id="main"><header><div><span data-testid="conversation-info-header-chat-title">+60123456789</span></div></header>
       <div class="message-in" data-id="false_01"><span data-testid="msg-text">Hola mundo</span></div>
       <div class="message-in" data-id="false_02"><audio></audio></div>
-      <footer><div contenteditable="true" role="textbox" data-testid="conversation-compose-box-input"></div></footer></main>`
+      <footer><div contenteditable="true" role="textbox" data-testid="conversation-compose-box-input"></div></footer></main></div>`
     }):route.abort());
     const worker=browser.serviceWorkers()[0]||await browser.waitForEvent('serviceworker',{timeout:5000});
     const db=TradeCore.empty(),c=TradeCore.makeCustomer({name:'E2E',timezone:'Asia/Shanghai'});
@@ -40,7 +40,24 @@ async function main(){
     await worker.evaluate(db=>chrome.storage.local.set({'trade-companion-v1':db}),db);
     await page.goto(url);
     const loc=s=>page.locator(s),click=s=>loc(s).click();
-    await click('[data-view="assistant"]');
+    const brand=loc('[data-view="assistant"]');
+    assert.equal(await brand.innerText(),'✦ 贸伴');
+    const width=await loc('#app').evaluate(el=>el.offsetWidth);
+    await brand.click();
+    const panel=loc('.panel');
+    const appBox=await loc('#app').boundingBox(),dock=await panel.boundingBox();
+    assert.ok(appBox.x+appBox.width<=dock.x+1&&dock.y===0);
+    await brand.click();
+    assert.equal(await loc('#app').evaluate(el=>el.offsetWidth),width);
+    await brand.click();
+    await page.setViewportSize({width:800,height:760});
+    const narrow=await loc('#app').boundingBox(),sheet=await panel.boundingBox();
+    assert.ok(narrow.y+narrow.height<=sheet.y+1);
+    await page.setViewportSize({width:1280,height:720});
+    await page.evaluate(()=>document.body.classList.add('dark'));
+    assert.equal(await loc('[data-trade-voice] button').evaluate(el=>getComputedStyle(el).color),'rgb(154, 239, 210)');
+    console.log('PASS narrow layout + dark voice control');
+    console.log('PASS single brand + dock spacing + close restores layout');
     await loc('[data-p0-fx-amount]').waitFor();
     console.log('PASS MV3 extension + P0 FX');
     await isolated(`globalThis.calls=[];globalThis.Translator={create:async()=>({translate:async text=>text==='Hola mundo'?'你好世界':text==='mensaje'?'语音消息':text})};
@@ -85,20 +102,20 @@ async function main(){
     await page.getByText('备用译文',{exact:true}).waitFor();
     assert.deepEqual(await isolated('calls'),['sin traducir']);
     console.log('PASS opt-in fallback');
-    await click('[data-view="quotes"]');
+    await click('.dock-tabs [data-action="quotes"]');
     await loc('.quote-expiry-badge--red').waitFor();
     await click('[data-action="quote"]');
     await loc('input[name="number"]').fill('Q-2');
     await loc('input[name="expiresAt"]').fill('2099-01-01');
     await click('[data-form="quote"] [type="submit"]');
-    await click('[data-view="quotes"]');
+    await click('.dock-tabs [data-action="quotes"]');
     await loc('.quote-expiry-badge--green').waitFor();
     const saved=await worker.evaluate(async()=> (await chrome.storage.local.get('trade-companion-v1'))['trade-companion-v1']);
     assert.equal(saved.customers[c.id].quotes.find(q=>q.number==='Q-2').expiresAt,'2099-01-01');
     console.log('PASS quote expiry + save');
     await page.evaluate(()=>document.querySelector('header span').textContent='+442012345678');
     await page.waitForFunction(()=>!document.querySelector('[data-trade-translation]'));
-    await click('[data-view="assistant"]');
+    await loc('[data-action="fallback"]').waitFor();
     assert.equal(await loc('[data-action="fallback"]').getAttribute('aria-pressed'),'false');
     assert.deepEqual(errors,[]);
     console.log('PASS chat isolation');

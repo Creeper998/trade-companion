@@ -1,0 +1,25 @@
+/* Reserve space only while the extension's own panel is open. */
+html:has(> #trade-companion-root[data-docked]) #app {
+  width:calc(100% - clamp(380px,32vw,500px)) !important;
+  min-width:0 !important;
+  margin-left:0 !important;
+  margin-right:auto !important;
+}
+#main [data-trade-voice],#main [data-trade-translation] {
+  color:#075c46 !important;background:#e8f7f1;border-radius:8px;padding:6px 9px;
+  font:13px/1.55 system-ui;overflow-wrap:anywhere;
+}
+#main [data-trade-voice] {width:fit-content;max-width:100%;margin:4px 0}
+#main [data-trade-voice] button,#main [data-trade-translation] button {
+  color:inherit;background:transparent;border:0;font:600 12px/1.6 system-ui;
+  padding:3px 6px;cursor:pointer;border-radius:5px;
+}
+#main [data-trade-voice] button:hover,#main [data-trade-translation] button:hover {text-decoration:underline}
+body.dark #main [data-trade-voice],body.dark #main [data-trade-translation] {
+  color:#9aefd2 !important;background:#193f36;
+}
+@media(max-width:960px){
+  html:has(> #trade-companion-root[data-docked]) #app {
+    width:100% !important;height:42dvh !important;min-height:0 !important;
+  }
+}

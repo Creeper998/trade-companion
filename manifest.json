@@ -45,6 +45,7 @@
       "matches": [
         "https://web.whatsapp.com/*"
       ],
+      "css": ["src/dock.css"],
       "js": [
         "vendor/libphonenumber-min.js",
         "vendor/country-zones.js",

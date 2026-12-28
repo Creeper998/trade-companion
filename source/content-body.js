@@ -10,7 +10,7 @@
   const KEY = 'trade-companion-v1', TRANSLATION_KEY='trade-companion-translations-v1';
   let db, ctx = null, epoch = 0, manualId = null, opened = false, view = 'card', editId = null;
   let rowPhones = new WeakMap(), detectionEpoch=null;
-  let mountedHeader = null, inlineHost = null, saveError = '', destroyed = false, busy = false, aiConfig={hasKey:false,providerName:'',model:'',mode:'none',verifiedAt:0},autoBusy=false,autoTimer=null,panelPosition=null;
+  let mountedHeader = null, inlineHost = null, saveError = '', destroyed = false, busy = false, aiConfig={hasKey:false,providerName:'',model:'',mode:'none',verifiedAt:0},autoBusy=false,autoTimer=null;
   let translationStore={autoTranslate:false,chats:{}};
   const T=globalThis.TradeTranslation,translator=T.createClient();
   let translationNotice='',translationBusy=false;
@@ -184,27 +184,22 @@
   }
   function phraseForm(){const p=db.phrases.find(x=>x.id===phraseEditId)||{title:'',category:categories[0],product:'',zh:'',target:'',language:'English'};return `<div class="title">${phraseEditId?'编辑话术':'新增话术'}</div><form data-form="phrase" data-epoch="${epoch}" data-id="${e(phraseEditId||'')}">${input('title','名称 *',p.title,'text','required maxlength="80"')}${dropdown('category','分类',p.category||categories[0],categories)}${input('product','适用产品 / 系列',p.product,'text','maxlength="120" placeholder="例如：PLC S7-1200"')}<label class="field">中文话术 *<textarea name="zh" required maxlength="2000">${e(p.zh)}</textarea></label>${dropdown('language','客户语言',T.normalize(p.language==='English'?'en':p.language),T.languages.filter(([id])=>id!=='auto'))}<label class="field">客户语言版本<textarea name="target" maxlength="2000">${e(p.target)}</textarea></label><div class="actions"><button class="primary" type="submit">保存话术</button>${b('phrase-ai','AI 优化话术','secondary')}${b('phrase-translate','免费翻译','secondary')}${b('phrases','取消')}</div>${phraseEditId?`<button type="button" class="danger-link" data-delete-phrase="${e(phraseEditId)}">删除这条话术</button>`:''}</form>`;}
 
-  function settings(){const status=aiConfig.hasKey?'已连接':'尚未连接',storage=aiConfig.mode==='session'?'关闭浏览器后清除':aiConfig.mode==='local'?'长期保存在本机':'';return `<div class="title">业务 AI 与本地数据</div><div class="notice">翻译使用浏览器本地引擎，免费且无需 Key。AI 仅用于客户分析、应对建议、信息整理和润色。</div><section class="credential-card"><div><div class="label">当前 AI 连接</div><strong>${e(status)}${aiConfig.providerName?` · ${e(aiConfig.providerName)}`:''}</strong><div class="tiny">${aiConfig.model?`${e(aiConfig.model)}${storage?` · ${e(storage)}`:''}`:'选择厂商并验证 API Key 后即可使用'}</div></div>${b('ai-settings',aiConfig.hasKey?'管理连接':'连接 AI','primary')}</section><div class="notice">可保存多家国内外厂商、API 与 Coding / Token Plan 连接；WhatsApp 页面不会读取或显示 Key。</div><section class="section"><form data-form="account">${input('account','当前工作区名称',db.account,'text','required maxlength="100"')}<div class="actions"><button class="secondary" type="submit">切换工作区</button></div></form></section><section class="section"><div class="label">数据备份</div><div class="actions">${b('export','导出备份','secondary')}${b('import','恢复备份','secondary')}</div><input type="file" data-import accept="application/json,.json" hidden></section><div class="actions">${b('back','返回','secondary')}</div>`;}
-  function setupPanelDrag(){
-    const panel=ui.querySelector('.panel'),handle=panel?.querySelector('.top');if(!panel||!handle)return;
-    const place=(x,y)=>{const rect=panel.getBoundingClientRect(),left=Math.max(4,Math.min(x,window.innerWidth-rect.width-4)),top=Math.max(4,Math.min(y,window.innerHeight-rect.height-4));panel.style.left=left+'px';panel.style.top=top+'px';panel.style.right='auto';panelPosition={x:left,y:top};};
-    if(panelPosition)place(panelPosition.x,panelPosition.y);
-    let drag=null;
-    handle.addEventListener('pointerdown',event=>{if(event.button!==0||event.target.closest('button'))return;const rect=panel.getBoundingClientRect();drag={id:event.pointerId,dx:event.clientX-rect.left,dy:event.clientY-rect.top};handle.setPointerCapture(event.pointerId);panel.classList.add('dragging');event.preventDefault();});
-    handle.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.id)return;place(event.clientX-drag.dx,event.clientY-drag.dy);});
-    const stop=event=>{if(!drag||event.pointerId!==drag.id)return;drag=null;panel.classList.remove('dragging');if(handle.hasPointerCapture(event.pointerId))handle.releasePointerCapture(event.pointerId);};
-    handle.addEventListener('pointerup',stop);handle.addEventListener('pointercancel',stop);
+  function settings(){const status=aiConfig.hasKey?'已连接':'尚未连接',storage=aiConfig.mode==='session'?'关闭浏览器后清除':aiConfig.mode==='local'?'长期保存在本机':'';return `<div class="title">业务 AI 与本地数据</div><div class="notice">翻译使用浏览器本地引擎，免费且无需 Key。主动精译或开启手动翻译兜底后，对应文字会发送至所选 AI 服务。</div><section class="credential-card"><div><div class="label">当前 AI 连接</div><strong>${e(status)}${aiConfig.providerName?` · ${e(aiConfig.providerName)}`:''}</strong><div class="tiny">${aiConfig.model?`${e(aiConfig.model)}${storage?` · ${e(storage)}`:''}`:'选择厂商并验证 API Key 后即可使用'}</div></div>${b('ai-settings',aiConfig.hasKey?'管理连接':'连接 AI','primary')}</section><div class="notice">可保存多家国内外厂商、API 与 Coding / Token Plan 连接；WhatsApp 页面不会读取或显示 Key。</div><section class="section"><form data-form="account">${input('account','当前工作区名称',db.account,'text','required maxlength="100"')}<div class="actions"><button class="secondary" type="submit">切换工作区</button></div></form></section><section class="section"><div class="label">数据备份</div><div class="actions">${b('export','导出备份','secondary')}${b('import','恢复备份','secondary')}</div><input type="file" data-import accept="application/json,.json" hidden></section><div class="actions">${b('back','返回','secondary')}</div>`;}
+  function panelNav(){
+    const tabs=[['assistant','回复助手'],['card',current()?'客户资料':'关联客户'],['dashboard','客户库'],['phrases','话术库']];
+    if(current())tabs.push(['quotes','报价'],['follow','跟进']);
+    return tabs.map(([id,label])=>b(id,label,view===id?'nav-active':'link')).join('');
   }
   let renderedView='';
   function render(){
     if(!db) return;
     const scrollTop=renderedView===view?(root.querySelector('.scroll')?.scrollTop||0):0;renderedView=view;
     const c=current();
-    ui.innerHTML=`${!ctx?`<button class="launcher" data-action="toggle">贸伴</button>`:''}${opened?`<aside class="panel ${view==='assistant'?'wide':''}" aria-label="外贸客户助手"><div class="top"><strong>贸伴</strong><nav>${b('assistant','回复助手',view==='assistant'?'nav-active':'link')}${b('card','客户资料',view==='card'?'nav-active':'link')}${b('dashboard','客户库')}</nav><span class="spacer"></span>${b('settings','设置')}${b('close','关闭')}</div><div class="scroll"><div data-feedback>${saveError?`<div class="error" role="alert">${e(saveError)}</div>`:''}</div>${({assistant,phrases,phraseForm,card,list,dashboard,editor,quotes,quoteDetail,scan,stage:stageForm,quote:quoteForm,follow:followForm,note:noteForm,settings}[view] || card)()}</div><div class="foot">本机 · ${BUILD_VERSION}<span class="spacer"></span>${e(db.account)}</div></aside>`:''}`;
+    ui.innerHTML=`${!ctx?`<button class="launcher" data-action="toggle">贸伴</button>`:''}${opened?`<aside class="panel ${view==='assistant'?'wide':''}" aria-label="外贸客户助手"><div class="top"><strong>✦ 贸伴</strong><span class="spacer"></span>${b('settings','设置')}${b('close','关闭')}</div><nav class="dock-tabs" aria-label="贸伴功能">${panelNav()}</nav><div class="scroll"><div data-feedback>${saveError?`<div class="error" role="alert">${e(saveError)}</div>`:''}</div>${({assistant,phrases,phraseForm,card,list,dashboard,editor,quotes,quoteDetail,scan,stage:stageForm,quote:quoteForm,follow:followForm,note:noteForm,settings}[view] || card)()}</div><div class="foot">本机 · ${BUILD_VERSION}<span class="spacer"></span>${e(db.account)}</div></aside>`:''}`;
     updateInline();
     syncTheme();
     p0?.mountFxSlot(root.querySelector('[data-p0-fx-slot]'));
-    setupPanelDrag();
+    host.toggleAttribute('data-docked',opened);
     const scroll=root.querySelector('.scroll');if(scroll)scroll.scrollTop=scrollTop;
   }
   function updateInline(){
@@ -214,11 +209,11 @@
       inlineHost.style.cssText='display:inline-flex;align-items:center;margin:0 8px;flex:0 0 auto;max-width:none';
       const sr=inlineHost.attachShadow({mode:'open'}),st=document.createElement('style');st.textContent=STYLES;sr.append(st);
       const wrap=document.createElement('span');wrap.className='header-tools';sr.append(wrap);
-      wrap.onclick=event=>{event.stopPropagation();const btn=event.target.closest('button');if(!btn)return;refreshContext();browsingId=null;opened=true;view=btn.dataset.view||(current()?'card':'list');render();};
+      wrap.onclick=event=>{event.stopPropagation();const btn=event.target.closest('button');if(!btn)return;refreshContext();browsingId=null;opened=!opened;view=btn.dataset.view||(current()?'card':'list');render();};
       (ctx.mountPoint || ctx.anchor).append(inlineHost);mountedHeader=ctx.anchor;
     }
-    const c=chatCustomer(),presence=ctx.presence||B.presence(''),wrap=inlineHost.shadowRoot.querySelector('.header-tools');
-    const html=`<span class="presence ${presence.state}" title="${e(presence.detail)}" aria-label="${e(presence.label)}"></span><button class="pill-inline assistant-pill" data-view="assistant">✦ 回复助手</button>${c?`${gradeBadge(c)}<button class="pill-inline" data-view="stage">${e(c.stage)}</button><button class="pill-inline" data-view="quotes">已报价 ${c.quotes.length}</button>`:'<button class="pill-inline" data-view="list">关联客户</button>'}`;
+    const wrap=inlineHost.shadowRoot.querySelector('.header-tools');
+    const html=`<button class="pill-inline assistant-pill" data-view="assistant" aria-expanded="${opened}">✦ 贸伴</button>`;
     if(wrap.innerHTML!==html)wrap.innerHTML=html;
   }
   function updateRows(){
@@ -273,6 +268,7 @@
     saveError='';const feedback=root.querySelector('[data-feedback]');if(feedback)feedback.innerHTML='';
     if(a==='toggle'){opened=!opened;render();}
     if(a==='close'){opened=false;render();}
+    if(a==='card')browsingId=null;
     if(a==='back'||a==='card')transition('card');
     if(a==='assistant'){browsingId=null;transition('assistant');}
     if(a==='phrases')transition('phrases');
